@@ -4,9 +4,9 @@
 /** @file
  * Unit test of SATBlockML: the GQSATBranchRule, with a policy written here
  * as a TorchScript module whose choice is known, and the branch and bound
- * of test.cpp with that rule against the enumeration. If the environment
- * variable SATBLOCK_GQSAT_MODEL names the file of a policy learned by
- * Graph-Q-SAT, the branch and bound is run with that policy too.
+ * of test.cpp with that rule against the enumeration. If the only argument
+ * names the file of a policy learned by Graph-Q-SAT, the branch and bound
+ * is run with that policy too.
  *
  * \author Donato Meoli \n
  *         Dipartimento di Informatica \n
@@ -18,7 +18,6 @@
 /*------------------------------ INCLUDES ----------------------------------*/
 /*--------------------------------------------------------------------------*/
 
-#include <cstdlib>
 #include <iostream>
 #include <sstream>
 
@@ -145,7 +144,7 @@ static unsigned branch_and_bound( const std::string & rule ,
 /*-------------------------------- main() ----------------------------------*/
 /*--------------------------------------------------------------------------*/
 
-int main( void )
+int main( int argc , char ** argv )
 {
  if( solver_name().empty() ) {
   std::cout << "SATBlockML: no SATSolver in this build" << std::endl;
@@ -204,7 +203,8 @@ int main( void )
  std::cout << "SATBlockML: branch and bound optimal on 60 random instances "
 	   << "with the known policy, " << known << " nodes" << std::endl;
 
- if( const char * model = std::getenv( "SATBLOCK_GQSAT_MODEL" ) ) {
+ if( argc > 1 ) {
+  const char * model = argv[ 1 ];
   const unsigned learned = branch_and_bound( "GQSAT" , model , 31 );
   std::cout << "SATBlockML: branch and bound optimal on 60 random instances "
 	    << "with the policy of " << model << ", " << learned << " nodes"

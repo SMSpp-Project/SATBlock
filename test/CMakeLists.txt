@@ -57,13 +57,16 @@ endforeach ()
 set_tests_properties(${modName}_unit_test PROPERTIES FIXTURES_REQUIRED
                      "sat_cnf_extracted;sat_wcnf_extracted")
 
-# SATBlockML, if it is built: the learned SATBranchRule
+# SATBlockML, if it is built: the learned SATBranchRule; the policy of
+# SATBlock_GQSAT_MODEL, if given, is run as well
 if (TARGET ${modNamespace}::${modName}ML)
+    set(SATBlock_GQSAT_MODEL "" CACHE FILEPATH
+        "Policy learned by Graph-Q-SAT that SATBlockML_unit_test also runs")
     add_executable(${modName}ML_unit_test test_ml.cpp)
     target_link_libraries(${modName}ML_unit_test PRIVATE
                           ${modNamespace}::${modName}ML)
     add_test(NAME ${modName}ML_unit_test
-             COMMAND ${modName}ML_unit_test
+             COMMAND ${modName}ML_unit_test ${SATBlock_GQSAT_MODEL}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(${modName}ML_unit_test PROPERTIES
                          LABELS "${modName}" SKIP_RETURN_CODE 77)
