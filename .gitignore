@@ -30,6 +30,8 @@
 
 # --- Test binaries ------------------------------------------
 test/SATBlock_unit_test
+tools/satgen
+tools/satpart
 
 # --- CMake --------------------------------------------------
 build/

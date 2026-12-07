@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tools/makefile`, which builds `satgen` and `satpart` with `makefile-c`
+  and installs them as `smspp_satgen` and `smspp_satpart`
+
 - `intTrace` of `SATSolver` makes the SAT solver report each step of its
   search (decision, propagation, conflict, backtrack, model) to the handlers
   of the new event `eSATSearch`, which read it by `get_search_step()`, and
