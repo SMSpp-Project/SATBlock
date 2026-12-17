@@ -97,26 +97,47 @@ namespace SMSpp_di_unipi_it
  * kInfeasible, and -INF and +INF otherwise.
  *
  * With the parameter intMaxSAT set to 1, compute() solves instead the
- * weighted MaxSAT problem, i.e., it looks for a solution of the hard clauses
- * minimizing the sum of the weights of the soft clauses it violates, by the
- * core-guided algorithm OLL (Andres, Kaufmann, Matheis, Schaub, ICLP 2012;
- * Morgado, Dodaro, Marques-Silva, CP 2014). Each soft clause is satisfied by
+ * weighted MaxSAT problem
+ * \f[
+ *  \min \Big\{ \sum_{i \in S} w_i [ x \not\models C_i ] \;:\;
+ *              x \models C_j \;\; \forall j \in H \Big\} \,,
+ * \f]
+ * with \f$ H \f$ the hard clauses, \f$ S \f$ the soft ones and
+ * \f$ w_i > 0 \f$ their weights, by the core-guided algorithm OLL
+ * [B. Andres, B. Kaufmann, O. Matheis, T. Schaub, "Unsatisfiability-based
+ * optimization in clasp", Technical Communications of ICLP 2012, LIPIcs
+ * 17:211-221, 2012; A. Morgado, C. Dodaro, J. Marques-Silva, "Core-guided
+ * MaxSAT with soft cardinality constraints", CP 2014, LNCS 8656:564-573,
+ * 2014]. Each soft clause is satisfied by
  * an assumption: its literal if it is a unit clause, the negation of a new
  * relaxation variable added to it otherwise; the cost c_i of a variable is
  * the unit soft clause "not x_i" of weight c_i if it is positive, and "x_i"
  * of weight - c_i if it is negative, c_i being then paid anyway. Each time
  * the SAT solver finds that the assumptions cannot hold together, the soft
- * ones in the reason (the *core*) have their weight lowered by the smallest
- * one among them, which is added to the lower bound, and a totalizer over
- * the core gives a new assumption, "at most one of them is violated", with
- * that weight; when such an assumption is in a core in turn, "at most k"
- * becomes "at most k + 1".
+ * ones in the reason (the *core* \f$ K \f$) are relaxed: with
+ * \f$ \underline{w} = \min_{i \in K} w_i \f$,
+ * \f[
+ *  LB \leftarrow LB + \underline{w} \;, \qquad
+ *  w_i \leftarrow w_i - \underline{w} \quad i \in K \;,
+ * \f]
+ * which is valid since every solution violates at least one assumption of
+ * \f$ K \f$, and a totalizer [O. Bailleux, Y. Boufkhad, "Efficient CNF
+ * encoding of Boolean cardinality constraints", CP 2003, LNCS
+ * 2833:108-122, 2003] over the violation literals \f$ v_i \f$ of the core
+ * gives the new assumption \f$ \sum_{i \in K} v_i \leq 1 \f$ with weight
+ * \f$ \underline{w} \f$, a solution violating it paying at least
+ * \f$ \underline{w} \f$ more; when an assumption
+ * \f$ \sum_{i \in K} v_i \leq k \f$ is in a core in turn, it is replaced by
+ * \f$ \sum_{i \in K} v_i \leq k + 1 \f$, whose output literal the
+ * totalizer already has.
  *
- * The assumptions are *stratified* by weight (Ansotegui, Bonet, Gabas,
- * Levy, SAT 2012): only those whose weight is at least a threshold are
- * given to the SAT solver, starting from the largest weights, and when they
- * hold together the threshold goes down, taking the next weights until the
- * assumptions are at least 1.25 per distinct weight, or all of them. The
+ * The assumptions are *stratified* by weight [C. Ansotegui, M. L. Bonet,
+ * J. Gabas, J. Levy, "Improving SAT-based weighted MaxSAT solvers", CP
+ * 2012, LNCS 7514:86-101, 2012]: only those whose weight is at least a
+ * threshold are given to the SAT solver, starting from the largest
+ * weights, and when they hold together the threshold goes down, taking the
+ * next weights until the assumptions are at least 1.25 per distinct
+ * weight, or all of them. The
  * cores are then found among the heavy soft clauses first, and each
  * solution found on the way is an upper bound; the solution found with all
  * the assumptions is optimal.
@@ -128,12 +149,17 @@ namespace SMSpp_di_unipi_it
  * *minimized* by deletion, i.e., each of its assumptions is left out in
  * turn and the rest given to the SAT solver with a budget of
  * intMaxSATMinBudget conflicts, the assumption staying out if the rest is
- * found unsatisfiable within the budget.
+ * found unsatisfiable within the budget. Both reductions, and the hardening
+ * below, are those of the MaxSAT solver RC2 [A. Ignatiev, A. Morgado,
+ * J. Marques-Silva, "RC2: an efficient MaxSAT solver", Journal on
+ * Satisfiability, Boolean Modeling and Computation 11(1):53-64, 2019],
+ * whose budget of conflicts is also 1000.
  *
  * With intMaxSATHarden set to 1, the default, the assumptions are
- * *hardened* as soon as a solution is known: one whose weight is larger
- * than the gap between the value of the best solution and the lower bound
- * holds in every solution better than that, and it is given to the SAT
+ * *hardened* as soon as a solution is known: one whose weight satisfies
+ * \f$ w_i > UB - LB \f$, with \f$ UB \f$ the value of the best solution,
+ * holds in every solution better than that (violating it would give a
+ * value at least \f$ LB + w_i > UB \f$), and it is given to the SAT
  * solver for the rest of the compute() whatever the threshold of the
  * stratification; hence, if the SAT solver finds a reason made of fixed
  * variables and hardened assumptions alone, and at least one of the
@@ -142,13 +168,14 @@ namespace SMSpp_di_unipi_it
  * core whose reason has one holds under it, like one under a fixed
  * variable, and it is not relaxed again by the following compute().
  *
- * With intMaxSATWCE set to 1 the cores are extracted *weight-aware* (Berg,
- * Jarvisalo, CP 2017): the weights of a core are lowered at once, but the
- * new assumptions of its totalizer are left out of the SAT solver until
- * the other ones hold together, so that several disjoint cores are found
- * before the totalizers make the formula grow; when they hold, those
- * assumptions come in, and the threshold of the stratification goes down
- * only when all of them are there.
+ * With intMaxSATWCE set to 1 the cores are extracted *weight-aware*
+ * [J. Berg, M. Jarvisalo, "Weight-aware core extraction in SAT-based
+ * MaxSAT solving", CP 2017, LNCS 10416:652-670, 2017]: the weights of a
+ * core are lowered at once, but the new assumptions of its totalizer are
+ * left out of the SAT solver until the other ones hold together, so that
+ * several disjoint cores are found before the totalizers make the formula
+ * grow; when they hold, those assumptions come in, and the threshold of the
+ * stratification goes down only when all of them are there.
  *
  * After kOK get_lb() and get_ub() are both the optimal value. After
  * kStopTime get_lb() is the lower bound reached and get_ub() the value of
@@ -183,7 +210,10 @@ namespace SMSpp_di_unipi_it
  * cores that the last compute() relaxed (either found then or relaxed again
  * with weight left), and from those whose totalizers they are made of,
  * rebuilt in the same order, while the others are dropped together with
- * their totalizers.
+ * their totalizers. The restart and the cores kept across it are our
+ * construction: a core only depends on the hard clauses and on the fixed
+ * variables in its reason, hence it stays valid in the new SAT solver,
+ * which has the same hard clauses.
  *
  * A SATSolver is also a RelaxationSolver [see ChangeSolver.h], so that the
  * BranchAndXSolver can enumerate on it. A node is a set of fixed x, which

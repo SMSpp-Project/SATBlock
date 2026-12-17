@@ -49,7 +49,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the one of `smspp_install_rpath()`, with no test on the system or on the
   compiler [see `SMSppModule.cmake` of SMS++]; CMake 3.24 or later is needed
 
+- the Doxygen of `SATSolver` gives OLL with its formulas (the weighted
+  MaxSAT problem, the relaxation of a core and the update of the lower
+  bound, the totalizer and the condition of the hardening), the full
+  references of OLL, of the stratification, of the totalizer, of the
+  weight-aware core extraction and of RC2 (whose trimming, minimization and
+  hardening are those of OLL here), and says that the restart and the cores
+  kept across it are our construction
+
 ### Fixed
+
+- the Doxygen of `SATSolver` gives the stratification of Ansotegui, Bonet,
+  Gabas and Levy as a paper of CP 2012, as it is, not of SAT 2012
 
 - `FindMiniSat.cmake` looks for MiniSat first where vcpkg puts it, alone,
   with its debug library for the Debug configuration, where a build of
