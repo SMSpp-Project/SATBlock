@@ -107,7 +107,10 @@ target_sources(${modName} PRIVATE
 # is found [see cmake/FindCaDiCaL.cmake and cmake/FindMiniSat.cmake]:
 # CaDiCaL (CADICAL_ROOT) for CaDiCaLSATSolver, and MiniSat (MINISAT_ROOT)
 # for MiniSATSolver. Their headers are included by the sources only, hence
-# the SAT solvers are linked PRIVATE.
+# the SAT solvers are linked PRIVATE. With the shared libraries each of them
+# is a plugin of its own, which a program loads when it asks the factory for
+# it, and with the static ones it is in the library [see smspp_backend() in
+# SMSppModule.cmake of SMS++].
 target_sources(${modName} PRIVATE src/SATSolver.cpp)
 
 # CADICAL_ROOT and MINISAT_ROOT, which the Find modules read, are also
@@ -124,8 +127,9 @@ if (SATBlock_USE_CADICAL)
 endif ()
 if (SATBlock_USE_CADICAL)
     message(STATUS "CaDiCaLSATSolver: CaDiCaL from ${CADICAL_LIBRARY}")
-    target_sources(${modName} PRIVATE src/CaDiCaLSATSolver.cpp)
-    target_link_libraries(${modName} PRIVATE CaDiCaL::CaDiCaL)
+    smspp_backend(${modName} CaDiCaLSATSolver _bk)
+    target_sources(${_bk} PRIVATE src/CaDiCaLSATSolver.cpp)
+    target_link_libraries(${_bk} PRIVATE CaDiCaL::CaDiCaL)
 else ()
     message(STATUS "CaDiCaLSATSolver: CaDiCaL not found, not built")
 endif ()
@@ -138,7 +142,8 @@ if (SATBlock_USE_MINISAT)
 endif ()
 if (SATBlock_USE_MINISAT)
     message(STATUS "MiniSATSolver: MiniSat from ${MINISAT_LIBRARY}")
-    target_sources(${modName} PRIVATE src/MiniSATSolver.cpp)
+    smspp_backend(${modName} MiniSATSolver _bk)
+    target_sources(${_bk} PRIVATE src/MiniSATSolver.cpp)
 
     # ----- Compatibility shim for an unpatched MiniSat --------------------- #
     # The upstream MiniSat (2.2, and its last commit) declares in
@@ -170,10 +175,10 @@ if (SATBlock_USE_MINISAT)
             _minisat_types "${_minisat_types}")
     file(WRITE ${MINISAT_SHIM_DIR}/minisat/core/SolverTypes.h
          "${_minisat_types}")
-    target_include_directories(${modName} SYSTEM BEFORE PRIVATE
+    target_include_directories(${_bk} SYSTEM BEFORE PRIVATE
             ${MINISAT_SHIM_DIR})
 
-    target_link_libraries(${modName} PRIVATE MiniSat::MiniSat)
+    target_link_libraries(${_bk} PRIVATE MiniSat::MiniSat)
 else ()
     message(STATUS "MiniSATSolver: MiniSat not found, not built")
 endif ()

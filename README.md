@@ -44,7 +44,13 @@ the SAT solver in each node; the variable it fixes is chosen by the cores,
 or by a `SATBranchRule` given by name, such as the one of `SATBlockML`, a
 library built if Torch is found, which reads a policy learned by Graph-Q-SAT.
 `CaDiCaLSATSolver` and `MiniSATSolver` are the ones for CaDiCaL and MiniSat,
-each built if its SAT solver is found.
+each built if its SAT solver is found: with the shared libraries in a
+plugin of its own, the only binary that links the SAT solver, loaded when a
+program asks the factory for the class (with the makefiles, where the
+objects of the module go in its shared library); with the static
+libraries, and with the makefiles of a program that links the objects of
+the module as they are, they are linked with the module, and so are the
+SAT solvers found.
 
 The variables of a `SATBlock` may be dealt out to groups, out of which it
 can be given the structure of a Lagrangian relaxation, with the clauses that

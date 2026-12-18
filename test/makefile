@@ -38,13 +38,11 @@ debug: $(DIR)/$(NAME)
 
 # define & include the necessary modules- - - - - - - - - - - - - - - - - - -
 
-# SMS++
-SMS++SDR = ../../SMS++
-include $(SMS++SDR)/lib/makefile-inc
-
-# SATBlock
+# SATBlock and core SMS++, as the shared libraries of the makefiles, with
+# the classes that wrap an external library in their plugins [see
+# SMSppSOplugin in lib/makefile-shared of SMS++]
 SATBkSDR = ..
-include $(SATBkSDR)/makefile-s
+include $(SATBkSDR)/makefile-c
 
 # the tests of a SAT solver are compiled only if it is there
 ifneq ($(SATBkCADICAL),)
@@ -57,10 +55,10 @@ endif
 # main module (linking phase) - - - - - - - - - - - - - - - - - - - - - - - -
 
 # object files
-MOBJ =  $(SATBkOBJ) $(SMS++OBJ)
+MOBJ =  $(SATBkOBJ)
 
 # libraries
-MLIB =  $(SATBkLIB) $(SMS++LIB)
+MLIB =  $(SATBkLIB)
 
 $(DIR)/$(NAME): $(MOBJ) $(DIR)/test.o
 	$(CC) -o $(DIR)/$(NAME) $(DIR)/test.o $(MOBJ) $(MLIB) $(SW)

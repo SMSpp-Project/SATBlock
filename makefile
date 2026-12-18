@@ -18,12 +18,15 @@
 #   The SAT solvers are found through $(CADICAL_ROOT) and $(MINISAT_ROOT),   #
 #   set in extlib/makefile-default-paths-* (overridable via                  #
 #   extlib/makefile-paths): CaDiCaLSATSolver is built if CaDiCaL is there,   #
-#   MiniSATSolver if MiniSat is, and SATSolver, their base, always.          #
+#   MiniSATSolver if MiniSat is, and SATSolver, their base, always; where    #
+#   the library of the module is made, each of the first two is a plugin of  #
+#   its own [see makefile-shared of SMS++].                                  #
 #                                                                            #
 #   Output: $(SATBkOBJ)  = the final object(s) / library                     #
 #           $(SATBkH)    = the .h files to include                           #
 #           $(SATBkINC)  = the -I$( source directory )                       #
-#           $(SATBkLIB)  = the SAT solvers + -L< libdirs >                   #
+#           $(SATBkLIB)  = the SAT solvers + -L< libdirs >, with the         #
+#                          static libraries                                  #
 #                                                                            #
 #                             Antonio Frangioni                              #
 #                         Dipartimento di Informatica                        #
@@ -59,19 +62,25 @@ SATBkINC = -I$(SATBkSDR)/include
 
 SATBkH   = $(SATBkSDR)/include/SATBlock.h $(SATBkSDR)/include/SATSolver.h
 
-SATBkLIB =
+# CaDiCaLSATSolver and MiniSATSolver are in $(SATBkOBJ), with their SAT
+# solvers in $(SATBkLIB), and where the library of the module is made each
+# goes in a plugin of its own instead [see SMSppSOplugin in makefile-shared
+# of SMS++]
+SATBkPLGLIB =
 
 ifneq ($(SATBkCADICAL),)
-SATBkOBJ += $(SATBkSDR)/obj/CaDiCaLSATSolver.o
+$(eval $(call SMSppSOplugin,SATBk,$(SATBkSDR),CaDiCaLSATSolver, \
+	$(SATBkSDR)/obj/CaDiCaLSATSolver.o,$(libCaDiCaLLIB)))
 SATBkH += $(SATBkSDR)/include/CaDiCaLSATSolver.h
-SATBkLIB += $(libCaDiCaLLIB)
 endif
 
 ifneq ($(SATBkMINISAT),)
-SATBkOBJ += $(SATBkSDR)/obj/MiniSATSolver.o
+$(eval $(call SMSppSOplugin,SATBk,$(SATBkSDR),MiniSATSolver, \
+	$(SATBkSDR)/obj/MiniSATSolver.o,$(libMiniSatLIB)))
 SATBkH += $(SATBkSDR)/include/MiniSATSolver.h
-SATBkLIB += $(libMiniSatLIB)
 endif
+
+SATBkLIB = $(SATBkPLGLIB)
 
 # the C++20 module smspp.satblock - - - - - - - - - - - - - - - - - - - - - -
 # [see makefile-mod of SMS++]

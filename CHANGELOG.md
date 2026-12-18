@@ -33,6 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- the makefiles declare `CaDiCaLSATSolver` and `MiniSATSolver` by
+  `SMSppSOplugin` of the core: wherever the objects of the module go in its
+  shared library, each is a plugin of its own, linked to CaDiCaL and MiniSat,
+  which the library of the module and the programs that link it no longer are
+  [see `lib/makefile-shared` of SMS++]
+
+- with the shared libraries `CaDiCaLSATSolver` and `MiniSATSolver` are each
+  in a plugin of its own [see `smspp_backend()` in `SMSppModule.cmake` of
+  SMS++], the only binaries that link CaDiCaL and MiniSat, which a program
+  loads when it asks the factory for them: the library of the module and
+  the programs that link it no longer need CaDiCaL and MiniSat; a program
+  that derives from one of them links its target,
+  `SMS++::CaDiCaLSATSolver` or `SMS++::MiniSATSolver`
+
 - `SATBlockML_unit_test` runs the branch and bound with the learned policy
   whose file is its argument, given to ctest by the cache variable
   `SATBlock_GQSAT_MODEL`, instead of the environment variable
