@@ -13,21 +13,22 @@
 #                                                                             #
 #    The solvers, with their <dir> and the variable of their prefix, are:     #
 #                                                                             #
-#        cadical  cadical  CADICAL_ROOT  latest release, built in place       #
-#        minisat  minisat  MINISAT_ROOT  latest release of stp/minisat        #
+#        cadical  cadical  CADICAL_ROOT  release 3.0.1, built in place        #
+#        minisat  minisat  MINISAT_ROOT  release 2.2.1 of stp/minisat         #
 #                                                                             #
 #    On Linux CaDiCaL is the package libcadical-dev, installed by apt with    #
 #    --system (when run as root), or the one already in /usr/include without  #
 #    it, and is built from its source only where there is no package; MiniSat #
 #    is built from its source, kept in src/ of the prefix, and with --system  #
 #    its library is registered with ldconfig. On macOS both come from         #
-#    Homebrew, and --prefix is not used. A solver is built again only when    #
-#    the clone has moved. It accepts the arguments common to the installers   #
-#    of the modules of SMS++ (also --version, which it does not use), and     #
-#    exits with 0 when the solver is there, 1 on failure, 2 on a wrong        #
-#    argument, and 3 out of Linux and macOS. It writes into the --env-file    #
-#    the variable of the prefix of a solver that it has built (CADICAL_ROOT,  #
-#    MINISAT_ROOT), and the directory of the library of MiniSat (LIBDIR).     #
+#    Homebrew, and --prefix and --version are not used. A solver is built     #
+#    again only when the clone has moved, e.g., to the release that --version #
+#    asks for. It accepts the arguments common to the installers of the       #
+#    modules of SMS++, and exits with 0 when the solver is there, 1 on        #
+#    failure, 2 on a wrong argument, and 3 out of Linux and macOS. It writes  #
+#    into the --env-file the variable of the prefix of a solver that it has   #
+#    built (CADICAL_ROOT, MINISAT_ROOT), and the directory of the library of  #
+#    MiniSat (LIBDIR).                                                        #
 #                                                                             #
 #                                Donato Meoli                                 #
 #                         Dipartimento di Informatica                         #
@@ -38,7 +39,7 @@ set -Eeuo pipefail
 # ----- BEGIN smspp installer helpers --------------------------------------- #
 # The same in every tools/install_*.sh of the modules of SMS++, as the CI of  #
 # the umbrella checks: the version marker, the set-aside of an installation   #
-# replaced, and the clone that follows a repository.                          #
+# replaced, and the clone at a pinned reference.                              #
 # --------------------------------------------------------------------------- #
 
 # the installation that an error puts back [see set_aside], and the one that
@@ -101,12 +102,11 @@ mark_version() {
   SMSPP_NEW=""
 }
 
-# Clone the repository $1 into $2, or bring the clone up to date, and say
-# whether there is something new to build (0) or not (1): with a pattern $3
-# (an extended regular expression) the clone goes to the latest tag that
-# matches it, otherwise it follows its branch
-git_latest() {
-  local url=$1 dir=$2 pattern=${3:-} fresh=0 before after tag
+# Clone the repository $1 into $2, or bring the clone to the reference $3 (a
+# tag or a commit, the pin of the installer, which --version overrides),
+# and say whether there is something new to build (0) or not (1)
+git_at() {
+  local url=$1 dir=$2 ref=$3 fresh=0 before after
   read_only "$dir" && return 1
   if [ ! -d "$dir/.git" ]; then
     SMSPP_NEW=$dir
@@ -114,13 +114,11 @@ git_latest() {
     fresh=1
   fi
   before=$(git -C "$dir" rev-parse HEAD)
-  if [ -n "$pattern" ]; then
+  if ! git -C "$dir" rev-parse -q --verify "${ref}^{commit}" > /dev/null
+  then
     git -C "$dir" fetch -q --tags --force origin
-    tag=$(git -C "$dir" tag --sort=-v:refname | grep -E "$pattern" | head -1)
-    [ -n "$tag" ] && git -C "$dir" checkout -q "$tag"
-  elif [ "$fresh" -eq 0 ]; then
-    git -C "$dir" pull -q --ff-only
   fi
+  git -C "$dir" checkout -q --detach "${ref}^{commit}"
   git -C "$dir" submodule update -q --init --recursive
   after=$(git -C "$dir" rev-parse HEAD)
   SMSPP_NEW=""
@@ -186,13 +184,13 @@ ld_register() {
   fi
 }
 
-# git_latest, with a new clone left as what an error removes [see
+# git_at, with a new clone left as what an error removes [see
 # smspp_restore] until this run ends, so that a build of it that fails is
 # made again by the next run
 follow() {
   local keep=$SMSPP_NEW fresh=0 rc=0
   [ -d "$2/.git" ] || fresh=1
-  git_latest "$@" || rc=$?
+  git_at "$@" || rc=$?
   SMSPP_NEW=$keep
   if [ "$fresh" -eq 1 ]; then
     SMSPP_NEW=$2
@@ -201,11 +199,13 @@ follow() {
 }
 
 # CaDiCaL: the package is there from Debian 12 and Ubuntu 24.04 on, and
-# where there is none its latest release is built in place by its own
-# configure script (src/cadical.hpp and build/libcadical.a), which is what
-# SATBlock looks for in CADICAL_ROOT; -fPIC lets the library be linked into
-# a shared SATBlock
+# where there is none its release (that of the vcpkg registry of SMS++ [see
+# packaging/third_party.py of the umbrella, whose bump moves both]) is built
+# in place by its own configure script (src/cadical.hpp and
+# build/libcadical.a), which is what SATBlock looks for in CADICAL_ROOT;
+# -fPIC lets the library be linked into a shared SATBlock
 install_cadical() {
+  local ver=${version:-3.0.1}
   if [ "$os" = "Darwin" ]; then
     echo "Installing CaDiCaL..."
     brew install cadical
@@ -220,14 +220,14 @@ install_cadical() {
     # without --system, the package installed by the administrator is used
     return 0
   fi
-  echo "Installing or updating CaDiCaL from its source..."
+  echo "Installing or updating CaDiCaL ${ver} from its source..."
   if follow https://github.com/arminbiere/cadical.git "$prefix" \
-            '^rel-[0-9]+\.[0-9]+\.[0-9]+$'; then
+            "rel-${ver}"; then
     cd "$prefix"
     ./configure -fPIC
     make -j "$jobs"
   else
-    echo "CaDiCaL already up to date."
+    echo "CaDiCaL already at ${ver}."
   fi
   env_out CADICAL_ROOT "$prefix"
 }
@@ -236,17 +236,19 @@ install_cadical() {
 # carries the 2010 code of minisat.se, older than the stp/minisat fork, the
 # one Homebrew packages, which compiles with the recent compilers as it is;
 # its CMakeLists.txt asks for CMake 2.6, which CMake 4 refuses unless told
-# the policies it may assume. Its sources are kept in src/ of the prefix,
-# so that a run brings them up to date
+# the policies it may assume. Its sources, at its latest release [see
+# packaging/third_party.py of the umbrella, whose bump moves it], are kept
+# in src/ of the prefix, so that a run moves them to another release
 install_minisat() {
+  local ver=${version:-2.2.1}
   if [ "$os" = "Darwin" ]; then
     echo "Installing MiniSat..."
     brew install minisat
     return 0
   fi
-  echo "Installing or updating MiniSat..."
+  echo "Installing or updating MiniSat ${ver}..."
   if follow https://github.com/stp/minisat.git "${prefix}/src" \
-            '^releases/[0-9]+(\.[0-9]+)+$'; then
+            "releases/${ver}"; then
     cd "${prefix}/src"
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
@@ -255,7 +257,7 @@ install_minisat() {
     cmake --install build
     ld_register "${prefix}/lib" minisat
   else
-    echo "MiniSat already up to date."
+    echo "MiniSat already at ${ver}."
   fi
   env_out MINISAT_ROOT "$prefix"
   env_out LIBDIR "${prefix}/lib"

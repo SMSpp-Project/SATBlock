@@ -88,7 +88,8 @@ follows is about building the module yourself.
   sources, is in the [installation guide of
   SMS++](https://gitlab.com/smspp/smspp-project/-/wikis/Installing-SMS++#cadical);
   `tools/install_sat_solvers.sh --backend=cadical` (or `minisat`) installs
-  one of them, on Linux from its package or from its sources under
+  one of them, on Linux from its package or from the sources of its release
+  (CaDiCaL 3.0.1, MiniSat 2.2.1, or the one of `--version`) under
   `$HOME/<name>` or the `--prefix` given, on macOS from Homebrew, and
   `tools/install_sat_solvers.ps1` says that on Windows MiniSat comes from
   vcpkg and CaDiCaL is not installed; the installation scripts of the

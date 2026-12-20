@@ -13,14 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and installs them as `smspp_satgen` and `smspp_satpart`
 - `tools/install_sat_solvers.sh`, which installs CaDiCaL or MiniSat, one
   per call (`--backend=cadical`, `minisat`), in place of the code of
-  `INSTALL.sh` of the umbrella, which calls it: the same releases, options
-  and directories (`$HOME/<name>` by default), CaDiCaL from its package
-  where there is one, and on macOS both from Homebrew, with the contract of
-  the installers of the modules of SMS++ (`--prefix`, `--version`,
-  `--jobs`, `--system`, `--env-file`, the set-aside of a new clone whose
-  build fails, exit 3 out of Linux and macOS); `tools/install_sat_solvers.ps1`
-  exits with 3, since on Windows MiniSat comes from vcpkg and CaDiCaL is
-  not installed
+  `INSTALL.sh` of the umbrella, which calls it: CaDiCaL 3.0.1, the release
+  of the vcpkg registry of SMS++, and MiniSat 2.2.1, the latest release of
+  stp/minisat (`--version` another one), the same options and directories
+  (`$HOME/<name>` by default), CaDiCaL from its package where there is one,
+  and on macOS both from Homebrew, with the contract of the installers of
+  the modules of SMS++ (`--prefix`, `--version`, `--jobs`, `--system`,
+  `--env-file`, the set-aside of a new clone whose build fails, exit 3 out
+  of Linux and macOS); `tools/install_sat_solvers.ps1` exits with 3, since
+  on Windows MiniSat comes from vcpkg and CaDiCaL is not installed
 
 - `intTrace` of `SATSolver` makes the SAT solver report each step of its
   search (decision, propagation, conflict, backtrack, model) to the handlers
