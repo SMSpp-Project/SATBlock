@@ -79,6 +79,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the protected `set_weight()` of a clause of `SATBlock` is
+  `set_clause_weight()`, so that `Block::set_weight()` is in view on a
+  `SATBlock`
+
+- `SATSolver` and `CaDiCaLSATSolver` keep in view the `get_*_par()` by name,
+  which those by index they redefine hid when the class is the static type
+  of the call
+
 - the Doxygen of `SATSolver` gives the stratification of Ansotegui, Bonet,
   Gabas and Levy as a paper of CP 2012, as it is, not of SAT 2012
 

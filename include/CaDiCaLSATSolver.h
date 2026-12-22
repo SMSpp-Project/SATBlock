@@ -121,6 +121,7 @@ class CaDiCaLSATSolver : public SATSolver
  void set_par( idx_type par , std::string && value ) override;
 
  using SATSolver::set_par;
+ using SATSolver::get_str_par;
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// returns the number of string parameters

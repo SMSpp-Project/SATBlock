@@ -331,6 +331,9 @@ class SATSolver : public Solver , public RelaxationSolver
  void set_par( idx_type par , double value ) override;
 
  using Solver::set_par;  // keep the other set_par() visible
+ using Solver::get_int_par;
+ using Solver::get_dbl_par;
+ using Solver::get_str_par;
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// returns the double parameters, dblMaxTime included

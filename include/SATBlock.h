@@ -838,7 +838,7 @@ class SATBlock : public Block
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// changes the weight of the i-th clause, in the abstract representation too
 
- void set_weight( unsigned int i , double w , ModParam issueAMod );
+ void set_clause_weight( unsigned int i , double w , ModParam issueAMod );
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// builds the sub-Block of the structure \p type

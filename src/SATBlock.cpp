@@ -977,7 +977,8 @@ void SATBlock::print( std::ostream & output , char vlvl ) const
 /*----------- METHODS FOR MODIFYING THE PHYSICAL REPRESENTATION ------------*/
 /*--------------------------------------------------------------------------*/
 
-void SATBlock::set_weight( unsigned int i , double w , ModParam issueAMod )
+void SATBlock::set_clause_weight( unsigned int i , double w ,
+				  ModParam issueAMod )
 {
  const bool was_hard = is_hard( i );
  v_weights[ i ] = w;
@@ -1237,7 +1238,7 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Range rng ,
   for( Index i = rng.first ; i < rng.second ; ++i )
    c |= weight_changes( v_weights[ i ] , NWeight[ i - rng.first ] );
   for( Index i = rng.first ; i < rng.second ; ++i )
-   set_weight( i , NWeight[ i - rng.first ] , issueAMod );
+   set_clause_weight( i , NWeight[ i - rng.first ] , issueAMod );
   }
 
  if( issue_pmod( issueMod , c ) ) {
@@ -1302,7 +1303,7 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Subset && nms , bool ordered ,
  if( not_dry_run( issueMod ) ) {
   if( f_structure == kNoStructure )
    for( const auto & [ i , w ] : nw )
-    set_weight( i , w , issueAMod );
+    set_clause_weight( i , w , issueAMod );
   else {
    // each weight to the clause of the sub-Block it went to, or to the cost
    // of its r if it is a linking one of kRelaxation
