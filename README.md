@@ -93,7 +93,10 @@ follows is about building the module yourself.
   `$HOME/<name>` or the `--prefix` given, on macOS from Homebrew, and
   `tools/install_sat_solvers.ps1` says that on Windows MiniSat comes from
   vcpkg and CaDiCaL is not installed; the installation scripts of the
-  umbrella call them.
+  umbrella call them. Both take `--toolchain` (`-Toolchain`), a record of
+  `toolchains.tsv` of the umbrella, whose compiler builds the solvers and
+  whose package manager installs their packages, as the records of
+  `packages.tsv` of the umbrella say.
 
 ### Build and install with CMake
 
