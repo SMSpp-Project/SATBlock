@@ -34,6 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `tools/install_sat_solvers.sh` and `.ps1` take `--toolchain`
+  (`-Toolchain`), the toolchain of `toolchains.tsv` of the umbrella that
+  `INSTALL.sh` and `INSTALL.ps1` give them (by default the one of the
+  system): CaDiCaL and MiniSat are built with its compiler, and their
+  packages (`libcadical` and `libminisat` of `packages.tsv` of the
+  umbrella) are installed by its package manager, in place of the calls to
+  apt and Homebrew of the script; `.ps1` refuses an argument that is none
+  of its parameters, which it took by position
+
 - `tools/install_sat_solvers.sh` takes the latest releases of CaDiCaL and
   MiniSat at run time, and the fallbacks of their records of `deps.tsv` of
   the umbrella when the latest cannot be read, in place of the versions
