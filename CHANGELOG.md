@@ -79,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the Doxygen of `SATBlock::print()` says that with `'C'` it writes WCNF
+  when some clause is soft or there are costs, and DIMACS CNF only
+  otherwise, and what `load()` reads back of it
+
 - the protected `set_weight()` of a clause of `SATBlock` is
   `set_clause_weight()`, so that `Block::set_weight()` is in view on a
   `SATBlock`

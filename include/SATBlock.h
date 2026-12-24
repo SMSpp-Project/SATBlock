@@ -657,8 +657,11 @@ class SATBlock : public Block
 /*-------------------------- Methods for printing --------------------------*/
  /// prints the SATBlock on an ostream with the given verbosity
  /** Prints the SATBlock: the number of variables and of clauses, and, with
-  * \p vlvl == 'C', the whole instance in the DIMACS CNF format, which is
-  * what load() reads back. */
+  * \p vlvl == 'C', the whole instance: in the DIMACS CNF format if all
+  * the clauses are hard and there are no costs, otherwise in the WCNF
+  * format from 2022 on, each cost being a unit soft clause and the
+  * constant they leave a comment; load() reads both back, the costs as
+  * soft clauses and without the constant. */
 
  void print( std::ostream & output , char vlvl = 0 ) const override;
 
