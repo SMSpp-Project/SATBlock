@@ -126,6 +126,23 @@ namespace SMSpp_di_unipi_it
  * father is still the whole instance, so that a SAT solver reads it as it
  * is, while the x and the r are those of the sub-SATBlock [see var()].
  *
+ * A clause may be switched off and on again, which is what a clause that
+ * holds in some scenarios and not in others needs [see chg_active()]: a
+ * clause that is off behaves as a soft clause of weight 0, whatever its
+ * weight, which is kept and comes back when the clause is switched on. The
+ * weight of a clause is then the one chg_weights() gives it, and its
+ * *effective* weight is that weight if the clause is on and 0 if it is off;
+ * get_weights( void ), is_hard() and the abstract representation are about
+ * the effective weights, and so are the SAT solvers.
+ *
+ * The methods that change the weights, the costs and the clauses that are on
+ * are registered in the methods factory of Block as "SATBlock::chg_weights",
+ * "SATBlock::chg_costs" and "SATBlock::chg_active", and the getters that
+ * mirror them as "SATBlock::get_weights", "SATBlock::get_costs" and
+ * "SATBlock::get_active" [see static_initialization()], so that, e.g., a
+ * StochasticBlock can apply a scenario to a SATBlock through its
+ * SimpleDataMapping.
+ *
  * A SATBlock can be load()-ed from the DIMACS CNF and WCNF formats, and
  * deserialize() and serialize() it out of and into a netCDF group [see
  * serialize()]. */
@@ -457,12 +474,23 @@ class SATBlock : public Block
   }
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
- /// returns the weights of the clauses, +INF for the hard ones
+ /// returns the effective weights of the clauses, +INF for the hard ones
+ /** Returns the effective weights of the clauses, i.e., +INF for the hard
+  * ones and 0 for those that are off [see chg_active()]; the weights that
+  * chg_weights() has given to the clauses that are off are read by
+  * get_weights( MF_dbl_msp , Range ). */
 
  [[nodiscard]] c_v_Weight & get_weights( void ) const { return( v_weights ); }
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
- /// returns true if the i-th clause is hard
+ /// returns true if the i-th clause is on [see chg_active()]
+
+ [[nodiscard]] bool is_active( unsigned int i ) const {
+  return( v_active.empty() || v_active[ i ] );
+  }
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
+ /// returns true if the i-th clause is hard, i.e., on and of weight +INF
 
  [[nodiscard]] bool is_hard( unsigned int i ) const {
   return( v_weights[ i ] == Inf< double >() );
@@ -661,7 +689,10 @@ class SATBlock : public Block
   * the clauses are hard and there are no costs, otherwise in the WCNF
   * format from 2022 on, each cost being a unit soft clause and the
   * constant they leave a comment; load() reads both back, the costs as
-  * soft clauses and without the constant. */
+  * soft clauses and without the constant. The clauses are printed with
+  * their effective weights, a clause that is off being a soft one of weight
+  * 0 [see chg_active()], which is what load() reads back, since the formats
+  * have no clause that is off. */
 
  void print( std::ostream & output , char vlvl = 0 ) const override;
 
@@ -671,7 +702,8 @@ class SATBlock : public Block
   * Objective is brought into the physical representation, the coefficient
   * of an x becoming its cost and that of the r of a soft clause its weight,
   * with the SATBlockMod that go with them; the Modification is then passed
-  * on as any other. */
+  * on as any other. The coefficient of the r of a clause that is off
+  * becomes the weight of the clause, which stays off [see chg_active()]. */
 
  void add_Modification( sp_Mod mod , ChnlName chnl = 0 ) override;
 
@@ -682,6 +714,17 @@ class SATBlock : public Block
  * the abstract one too if it has been generated, issuing the SATBlockMod
  * [see below] as \p issueMod says and the Modification of the abstract
  * representation as \p issueAMod says [see Observer::make_par()].
+ *
+ * chg_weights(), chg_costs() and chg_active() have the parameter type lists
+ * of the methods factory [see Block], in which they are registered as
+ * "SATBlock::<name>" [see static_initialization()], so that, e.g., a
+ * StochasticBlock can apply a scenario to the SATBlock: the first argument
+ * holds the new values, the h-th for the h-th clause or variable of the
+ * Range or the Subset, and must be at least as long as it; the Subset,
+ * which must have no repeated element, is consumed, and the bool says
+ * whether it is ordered. Nothing is issued if nothing changes, and an
+ * exception is thrown, having changed nothing, if an index or a value is
+ * not valid.
  *  @{ */
 
  /// changes the weights of the clauses in the Range
@@ -692,8 +735,10 @@ class SATBlock : public Block
   * change. With a structure [see set_structure()] the weight goes to the
   * clause in the sub-Block, or to the cost of the r of a linking clause of
   * kRelaxation, which cannot turn hard or soft since its r only exists if it
-  * is soft (std::logic_error). An exception is thrown if \p NWeight is
-  * shorter than \p rng or a weight is wrong [see load()]. */
+  * is soft (std::logic_error). The weight of a clause that is off is kept,
+  * its effective weight staying 0 until it is switched on [see
+  * chg_active()]. An exception is thrown if \p NWeight is shorter than
+  * \p rng or a weight is wrong [see load()]. */
 
  void chg_weights( MF_dbl_sp NWeight , Range rng = INFRange ,
 		   ModParam issueMod = eNoBlck ,
@@ -715,7 +760,15 @@ class SATBlock : public Block
   * being in \p NCost, as well as their coefficients in the Objective if it
   * has been generated; with a structure [see set_structure()] the costs go
   * to the variables of the sub-Block. An exception is thrown if \p NCost is
-  * shorter than \p rng or a cost is not finite. */
+  * shorter than \p rng or a cost is not finite.
+  *
+  * The costs are also where a LagBFunction writes its Lagrangian term [see
+  * add_Modification()], hence while one is attached they are the original
+  * costs plus that term, and a change of the costs is read by the
+  * LagBFunction as a change of the original ones; the costs of a SATBlock
+  * in a Lagrangian dual are therefore better changed before the
+  * LagBFunction is attached, as a StochasticBlock does when it applies a
+  * scenario while deserializing. */
 
  void chg_costs( MF_dbl_sp NCost , Range rng = INFRange ,
 		 ModParam issueMod = eNoBlck , ModParam issueAMod = eNoBlck );
@@ -728,6 +781,33 @@ class SATBlock : public Block
 
  void chg_costs( MF_dbl_sp NCost , Subset && nms , bool ordered = false ,
 		 ModParam issueMod = eNoBlck , ModParam issueAMod = eNoBlck );
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
+ /// switches the clauses in the Range off or on
+ /** Switches the clause i of the Range \p rng on if NActive[ i - rng.first ]
+  * is 1 and off if it is 0, any other value throwing std::invalid_argument.
+  * A clause that is off behaves as a soft clause of weight 0, its weight
+  * being kept for when it is switched on, hence this changes the effective
+  * weights of the clauses [see get_weights()] as chg_weights() does, with
+  * the same SATBlockMod of type eChgWeight, the same changes() (switching a
+  * hard clause off makes the feasible region grow, switching it on makes it
+  * shrink, a soft one only changes the Objective), the same changes of the
+  * abstract representation and of the sub-Block of a structure, and the
+  * same std::logic_error for a hard linking clause of kRelaxation. A SAT
+  * solver cannot be told to drop a clause, hence a :SATSolver reloads the
+  * clauses when a hard one is switched off [see SATSolver.h]. */
+
+ void chg_active( MF_int_sp NActive , Range rng = INFRange ,
+		  ModParam issueMod = eNoBlck , ModParam issueAMod = eNoBlck );
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
+ /// switches the clauses in the Subset off or on
+ /** Same as chg_active( Range ), for the clauses in the Subset \p nms;
+  * \p ordered tells if \p nms is ordered increasingly, which it is made to
+  * be otherwise, together with \p NActive. */
+
+ void chg_active( MF_int_sp NActive , Subset && nms , bool ordered = false ,
+		  ModParam issueMod = eNoBlck , ModParam issueAMod = eNoBlck );
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// adds the given clauses, with their weights, after the existing ones
@@ -760,6 +840,49 @@ class SATBlock : public Block
 		     ModParam issueAMod = eNoBlck );
 
 /** @} ---------------------------------------------------------------------*/
+/*------------------- METHODS FOR READING THE DATA BACK --------------------*/
+/** @name Reading the data back
+ *
+ * The getters mirroring chg_weights(), chg_costs() and chg_active(), with
+ * the parameter type lists of the methods factory, where they are
+ * registered as "SATBlock::get_weights", "SATBlock::get_costs" and
+ * "SATBlock::get_active" [see static_initialization()]: the h-th value is
+ * written into the h-th element of the span, which must be at least as
+ * long as the Range or the Subset, and an index out of range throws
+ * std::invalid_argument.
+ *  @{ */
+
+ /// writes the weights of the clauses in \p rng, as chg_weights() gave them
+ /** Writes the weights of the clauses in \p rng, those of the clauses that
+  * are off included, i.e., the weights chg_weights() gave them and not the
+  * effective ones of get_weights( void ). */
+
+ void get_weights( MF_dbl_msp Weight , Range rng ) const;
+
+ /// writes the weights of the clauses in \p nms, as chg_weights() gave them
+
+ void get_weights( MF_dbl_msp Weight , c_Subset & nms , bool ordered = false )
+  const;
+
+ /// writes the costs of the variables in \p rng
+
+ void get_costs( MF_dbl_msp Cost , Range rng ) const;
+
+ /// writes the costs of the variables in \p nms
+
+ void get_costs( MF_dbl_msp Cost , c_Subset & nms , bool ordered = false )
+  const;
+
+ /// writes 1 for the clauses in \p rng that are on, 0 for those that are off
+
+ void get_active( MF_int_msp Active , Range rng ) const;
+
+ /// writes 1 for the clauses in \p nms that are on, 0 for those that are off
+
+ void get_active( MF_int_msp Active , c_Subset & nms , bool ordered = false )
+  const;
+
+/** @} ---------------------------------------------------------------------*/
 
 /*------------------------- Methods for serializing ------------------------*/
  /// serializes the SATBlock into a netCDF group
@@ -776,8 +899,13 @@ class SATBlock : public Block
   *   for the matrices with rows of different length];
   *
   * - the double variable "Weights", over the dimension "NumberClauses", the
-  *   weights of the clauses, +INF for the hard ones; it is absent if all the
+  *   weights of the clauses, +INF for the hard ones, those of the clauses
+  *   that are off included [see chg_active()]; it is absent if all the
   *   clauses are hard;
+  *
+  * - the byte variable "Active", over the dimension "NumberClauses", 1 for
+  *   the clauses that are on and 0 for those that are off [see
+  *   chg_active()]; it is absent if all the clauses are on;
   *
   * - the double variable "Costs", over the dimension "NumberVariables", the
   *   costs of the variables; it is absent if they are all 0;
@@ -844,6 +972,28 @@ class SATBlock : public Block
  void set_clause_weight( unsigned int i , double w , ModParam issueAMod );
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
+ /// gives the clauses in \p nw their new effective weights
+ /** Gives each clause in \p nw, ordered by increasing index, its new
+  * effective weight, in the abstract representation and in the sub-Block of
+  * the structure too, and issues the SATBlockSbstMod of type eChgWeight on
+  * the clauses in \p nw, reusing the memory of \p nms; nothing is done if
+  * no effective weight changes, and std::logic_error is thrown, having
+  * changed nothing, if a linking clause of kRelaxation would turn hard or
+  * soft [see chg_weights()], with \p who, the name of the caller, in the
+  * message. */
+
+ void guts_of_chg_weights( std::vector< std::pair< Index , double > > & nw ,
+			   Subset && nms , ModParam issueMod ,
+			   ModParam issueAMod , const char * who );
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
+ /// returns the weight chg_weights() gave to the i-th clause
+
+ [[nodiscard]] double base_weight( unsigned int i ) const {
+  return( is_active( i ) ? v_weights[ i ] : v_off_weight[ i ] );
+  }
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// builds the sub-Block of the structure \p type
  /** Builds the sub-Block of the structure \p type out of the groups of the
   * variables, throwing away the ones there were [see set_structure()]. */
@@ -878,7 +1028,13 @@ class SATBlock : public Block
 
  Clauses v_clauses;        ///< the clauses, in the DIMACS convention
 
- v_Weight v_weights;       ///< the weights of the clauses, +INF if hard
+ v_Weight v_weights;       ///< the effective weights, +INF if hard
+
+ /// false for the clauses that are off, empty if they are all on
+ std::vector< bool > v_active;
+
+ /// the weight of each clause that is off, as long as v_active
+ v_Weight v_off_weight;
 
  v_Weight v_costs;         ///< the costs of the variables
 
@@ -950,6 +1106,12 @@ class SATBlock : public Block
  private:
 
 /*---------------------------- PRIVATE METHODS -----------------------------*/
+
+ /// registers the methods of the SATBlock in the methods factory
+
+ static void static_initialization( void );
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
  SMSpp_insert_in_factory_h;  // insert SATBlock in the Block factory
 

@@ -58,6 +58,16 @@ of the variables a linking clause takes into another group; either way there
 is one sub-`SATBlock` per group, and the `LagrangianDualSolver` relaxes the
 rows of the father.
 
+The weights of the clauses, the costs of the variables and which clauses are
+switched on are changed by methods registered in the methods factory of
+SMS++ as `"SATBlock::chg_weights"`, `"SATBlock::chg_costs"` and
+`"SATBlock::chg_active"` (and read back by `"SATBlock::get_weights"`,
+`"SATBlock::get_costs"` and `"SATBlock::get_active"`), so that a `SATBlock`
+can be the inner :Block of a `StochasticBlock` or of a
+`TwoStageStochasticBlock`, whose scenarios are applied to it by
+`SimpleDataMapping`; a clause switched off is a soft clause of weight 0
+until it is switched on again, with its weight.
+
 `smspp_satgen` generates random weighted partial MaxSAT instances made of
 groups of clauses bound by a tunable fraction of linking clauses, which is the
 structure the decompositions are for, and `smspp_satpart` deals the variables

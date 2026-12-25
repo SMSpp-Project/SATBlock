@@ -6,7 +6,8 @@
  * hand-made cases and on an instance of the SATLIB collection, the abstract
  * representation, the feasibility check and the violated weight, the
  * Solution, the round trips through netCDF and through the writer, the
- * changes of the weights and the added clauses, what each physical
+ * changes of the weights and the added clauses, the clauses switched off
+ * and on, the methods registered in the methods factory, what each physical
  * Modification says it changes [see Modification::changes()], the
  * structures out of the groups of the variables, and the SATSolver, OLL
  * included, on random instances and on instances of the MaxSAT Evaluation.
@@ -404,6 +405,50 @@ static void test_round_trips( void )
  assert( ( q.get_number_variables() == 4 ) &&
 	 ( q.get_clauses() == w.get_clauses() ) &&
 	 ( q.get_weights() == w.get_weights() ) );
+
+ // the clauses off: a hard one and a soft one, whose weights netCDF keeps,
+ // and which come back on with them; a wrong indicator changes nothing
+ const std::vector< int > off = { 0 , 1 , 0 };
+ w.chg_active( off , Block::Range( 0 , 3 ) );
+ const auto inf = Inf< double >();
+ assert( ( ! w.is_active( 0 ) ) && w.is_active( 1 ) &&
+	 ( ! w.is_active( 2 ) ) && ( ! w.is_hard( 0 ) ) &&
+	 ( w.get_weights() == SATBlock::v_Weight( { 0 , 0.1 , 0 , inf } ) ) );
+ const std::vector< int > bad = { 1 , 2 };
+ bool threw = false;
+ try { w.chg_active( bad , Block::Subset( { 0 , 1 } ) ); }
+ catch( std::invalid_argument & ) { threw = true; }
+ assert( threw && ( ! w.is_active( 0 ) ) );
+ {
+  netCDF::NcFile f( file , netCDF::NcFile::replace );
+  auto g = f.addGroup( "Block" );
+  w.serialize( g );
+  }
+ {
+  netCDF::NcFile f( file , netCDF::NcFile::read );
+  auto d = Block::new_Block( f.getGroup( "Block" ) );
+  auto s = dynamic_cast< SATBlock * >( d );
+  assert( s && ( s->get_clauses() == w.get_clauses() ) &&
+	  ( s->get_weights() == w.get_weights() ) );
+  std::vector< int > sa( 4 ) , wa( 4 );
+  std::vector< double > sw( 4 ) , ww( 4 );
+  s->get_active( sa , Block::Range( 0 , 4 ) );
+  w.get_active( wa , Block::Range( 0 , 4 ) );
+  s->get_weights( sw , Block::Range( 0 , 4 ) );
+  w.get_weights( ww , Block::Range( 0 , 4 ) );
+  assert( ( sa == wa ) && ( sw == ww ) &&
+	  ( ww == std::vector< double >( { inf , 0.1 , 7 , inf } ) ) );
+
+  // a weight given to a clause off is kept for when it is switched on
+  const std::vector< double > nw = { 5 };
+  s->chg_weights( nw , Block::Range( 2 , 3 ) );
+  assert( s->get_weights()[ 2 ] == 0 );
+  const std::vector< int > on = { 1 , 1 };
+  s->chg_active( on , Block::Subset( { 2 , 0 } ) );
+  assert( s->is_hard( 0 ) && ( s->get_weights()[ 2 ] == 5 ) );
+  delete d;
+  }
+ std::remove( file );
  }
 
 /*--------------------------------------------------------------------------*/
@@ -497,19 +542,35 @@ static void set_structured_values( SATBlock & b , const SATBlock & u )
 /*--------------------------------------------------------------------------*/
 /// the same random change to u, without a structure, and to b, with one: the
 /// costs of some variables, the weights of some clauses (a linking clause of
-/// kRelaxation staying hard or soft) or a clause inside a group added
+/// kRelaxation staying hard or soft), some clauses switched off or on (a
+/// linking clause of kRelaxation staying as it is) or a clause inside a
+/// group added; the first three are called on b either directly or through
+/// the methods factory, by the names a SimpleDataMapping uses
 
 static void random_change( SATBlock & u , SATBlock & b )
 {
  const auto inf = Inf< double >();
  const unsigned n = u.get_number_variables();
- switch( std::rand() % 3 ) {
+ const bool relax = ( b.get_structure_type() == SATBlock::kRelaxation );
+ const bool reg = ( std::rand() % 2 == 0 );
+ switch( std::rand() % 4 ) {
   case( 0 ): {
    std::vector< double > c( n );
    for( auto & ci : c )
     ci = int( std::rand() % 21 ) - 10;
    u.chg_costs( c , Block::Range( 0 , n ) );
-   b.chg_costs( c , Block::Range( 0 , n ) );
+   if( reg ) {
+    const auto f = Block::get_method_fs< Block::MF_dbl_sp , Block::Range >(
+						      "SATBlock::chg_costs" );
+    assert( f );
+    std::invoke( *f , & b , Block::MF_dbl_sp( c ) , Block::Range( 0 , n ) ,
+		 eNoBlck , eNoBlck );
+    }
+   else
+    b.chg_costs( c , Block::Range( 0 , n ) );
+   std::vector< double > bc( n );
+   b.get_costs( bc , Block::Range( 0 , n ) );
+   assert( bc == c );
    break;
    }
   case( 1 ): {
@@ -518,14 +579,59 @@ static void random_change( SATBlock & u , SATBlock & b )
    for( unsigned i = 0 ; i < u.get_number_clauses() ; ++i )
     if( std::rand() % 3 == 0 ) {
      double wi = ( std::rand() % 3 == 0 ) ? inf : 1 + std::rand() % 20;
-     if( b.is_linking( i ) &&
-	 ( b.get_structure_type() == SATBlock::kRelaxation ) )
+     if( b.is_linking( i ) && relax )
       wi = u.is_hard( i ) ? inf : 1 + std::rand() % 20;
      nms.push_back( i );
      w.push_back( wi );
      }
    u.chg_weights( w , Block::Subset( nms ) );
-   b.chg_weights( w , std::move( nms ) );
+   std::vector< double > bw( nms.size() );
+   const Block::Subset q( nms );
+   if( reg ) {
+    const auto f = Block::get_method_fs< Block::MF_dbl_sp , Block::Subset && ,
+					 bool >( "SATBlock::chg_weights" );
+    assert( f );
+    std::invoke( *f , & b , Block::MF_dbl_sp( w ) , std::move( nms ) , false ,
+		 eNoBlck , eNoBlck );
+    const auto g = Block::get_query_fs< Block::MF_dbl_msp ,
+					Block::c_Subset & , bool >(
+						     "SATBlock::get_weights" );
+    assert( g );
+    std::invoke( *g , & b , Block::MF_dbl_msp( bw ) , q , false );
+    }
+   else {
+    b.chg_weights( w , std::move( nms ) );
+    b.get_weights( bw , q );
+    }
+   assert( bw == w );  // the weights given, also those of the clauses off
+   break;
+   }
+  case( 2 ): {
+   Block::Subset nms;
+   std::vector< int > a;
+   for( unsigned i = 0 ; i < u.get_number_clauses() ; ++i )
+    if( std::rand() % 3 == 0 ) {
+     int ai = ( std::rand() % 2 == 0 ) ? 1 : 0;
+     if( b.is_linking( i ) && relax )
+      ai = u.is_active( i ) ? 1 : 0;
+     nms.push_back( i );
+     a.push_back( ai );
+     }
+   u.chg_active( a , Block::Subset( nms ) );
+   if( reg ) {
+    const auto f = Block::get_method_fs< Block::MF_int_sp , Block::Subset && ,
+					 bool >( "SATBlock::chg_active" );
+    assert( f );
+    std::invoke( *f , & b , Block::MF_int_sp( a ) , std::move( nms ) , false ,
+		 eNoBlck , eNoBlck );
+    }
+   else
+    b.chg_active( a , std::move( nms ) );
+   const auto m = u.get_number_clauses();
+   std::vector< int > ua( m ) , ba( m );
+   u.get_active( ua , Block::Range( 0 , m ) );
+   b.get_active( ba , Block::Range( 0 , m ) );
+   assert( ( ua == ba ) && ( u.get_weights() == b.get_weights() ) );
    break;
    }
   default: {  // a clause on the variables of the group of the first one
@@ -595,6 +701,11 @@ static void test_structure( void )
   try { b.chg_weights( w , Block::Range( 1 , 2 ) ); }
   catch( std::logic_error & ) { threw = true; }
   assert( threw && b.is_hard( 1 ) );
+  std::vector< int > off = { 0 };
+  threw = false;
+  try { b.chg_active( off , Block::Range( 1 , 2 ) ); }
+  catch( std::logic_error & ) { threw = true; }
+  assert( threw && b.is_hard( 1 ) && b.is_active( 1 ) );
   threw = false;
   try { b.add_clauses( { { 1 } , { -1 , 3 } } ); }
   catch( std::logic_error & ) { threw = true; }

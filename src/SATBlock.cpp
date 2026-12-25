@@ -297,6 +297,30 @@ void SATBlock::deserialize( const netCDF::NcGroup & group )
   }
  check_weights();
 
+ // the clauses that are off, if any: their weight is kept aside, and their
+ // effective weight is 0
+ auto a = group.getVar( "Active" );
+ if( ( ! a.isNull() ) && ( ! v_clauses.empty() ) ) {
+  if( a.getDimCount() != 1 || a.getDim( 0 ).getSize() != v_clauses.size() )
+   throw( std::invalid_argument( "SATBlock::deserialize: Active must have "
+				 "one element per clause" ) );
+  std::vector< int > act( v_clauses.size() );
+  a.getVar( act.data() );
+  if( ! std::all_of( act.begin() , act.end() ,
+		     []( int x ) { return( ( x == 0 ) || ( x == 1 ) ); } ) )
+   throw( std::invalid_argument( "SATBlock::deserialize: an element of "
+				 "Active is neither 0 nor 1" ) );
+  if( std::find( act.begin() , act.end() , 0 ) != act.end() ) {
+   v_active.assign( act.begin() , act.end() );
+   v_off_weight.assign( v_clauses.size() , 0 );
+   for( unsigned int i = 0 ; i < v_clauses.size() ; ++i )
+    if( ! v_active[ i ] ) {
+     v_off_weight[ i ] = v_weights[ i ];
+     v_weights[ i ] = 0;
+     }
+   }
+  }
+
  v_costs.assign( f_n_var , 0 );
  auto c = group.getVar( "Costs" );
  if( ( ! c.isNull() ) && f_n_var ) {
@@ -926,9 +950,27 @@ void SATBlock::serialize( netCDF::NcGroup & group ) const
  group.addVar( "ClausesStart" , netCDF::NcUint() , nc ).putVar(
 							     start.data() );
 
- if( ! all_hard() )
+ // the weights as chg_weights() gave them, those of the clauses that are
+ // off included, and which clauses are off, if any
+ if( v_active.empty() ) {
+  if( ! all_hard() )
+   group.addVar( "Weights" , netCDF::NcDouble() , nc ).putVar(
+							   v_weights.data() );
+  return;
+  }
+
+ v_Weight weights( v_clauses.size() );
+ std::vector< signed char > act( v_clauses.size() );
+ for( unsigned int i = 0 ; i < v_clauses.size() ; ++i ) {
+  weights[ i ] = base_weight( i );
+  act[ i ] = is_active( i ) ? 1 : 0;
+  }
+ if( std::any_of( weights.begin() , weights.end() ,
+		  []( double w ) { return( w != Inf< double >() ); } ) )
   group.addVar( "Weights" , netCDF::NcDouble() , nc ).putVar(
-							  v_weights.data() );
+							     weights.data() );
+ if( std::find( act.begin() , act.end() , 0 ) != act.end() )
+  group.addVar( "Active" , netCDF::NcByte() , nc ).putVar( act.data() );
  }
 
 /*--------------------------------------------------------------------------*/
@@ -1212,7 +1254,9 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Range rng ,
   throw( std::invalid_argument( "SATBlock::chg_weights: the span is shorter "
 				"than the Range" ) );
 
- if( f_structure != kNoStructure ) {  // the weights are in the sub-Block
+ // the weights are in the sub-Block, or some clauses are off: either way,
+ // the Subset version deals with it
+ if( ( f_structure != kNoStructure ) || ( ! v_active.empty() ) ) {
   Subset nms( rng.second - rng.first );
   std::iota( nms.begin() , nms.end() , rng.first );
   chg_weights( NWeight , std::move( nms ) , true , issueMod , issueAMod );
@@ -1278,6 +1322,32 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Subset && nms , bool ordered ,
   std::sort( nw.begin() , nw.end() , []( const auto & a , const auto & b ) {
    return( a.first < b.first ); } );
 
+ // the weight of a clause that is off is kept aside, its effective weight
+ // staying 0; it is written after the others, which may throw
+ std::vector< std::pair< Index , double > > off;
+ if( ! v_active.empty() ) {
+  const auto it = std::stable_partition( nw.begin() , nw.end() ,
+					 [ this ]( const auto & p ) {
+   return( bool( v_active[ p.first ] ) ); } );
+  off.assign( it , nw.end() );
+  nw.erase( it , nw.end() );
+  }
+
+ guts_of_chg_weights( nw , std::move( nms ) , issueMod , issueAMod ,
+		      "SATBlock::chg_weights" );
+
+ if( not_dry_run( issueMod ) )
+  for( const auto & [ i , w ] : off )
+   v_off_weight[ i ] = w;
+ }
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::guts_of_chg_weights(
+			      std::vector< std::pair< Index , double > > & nw ,
+			      Subset && nms , ModParam issueMod ,
+			      ModParam issueAMod , const char * who )
+{
  if( std::all_of( nw.begin() , nw.end() , [ this ]( const auto & p ) {
       return( v_weights[ p.first ] == p.second ); } ) )
   return;  // nothing changes, avoid issuing the Modification
@@ -1287,7 +1357,7 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Subset && nms , bool ordered ,
   for( const auto & [ i , w ] : nw )
    if( v_clause_linking[ i ] &&
        ( is_hard( i ) != ( w == Inf< double >() ) ) )
-    throw( std::logic_error( "SATBlock::chg_weights: the linking clause " +
+    throw( std::logic_error( std::string( who ) + ": the linking clause " +
 			     std::to_string( i ) + " cannot turn " +
 			     ( is_hard( i ) ? "soft" : "hard" ) +
 			     " in the kRelaxation structure" ) );
@@ -1334,12 +1404,99 @@ void SATBlock::chg_weights( MF_dbl_sp NWeight , Subset && nms , bool ordered ,
   }
 
  if( issue_pmod( issueMod , c ) ) {
+  nms.resize( nw.size() );
   for( Index k = 0 ; k < nw.size() ; ++k )
    nms[ k ] = nw[ k ].first;
   auto mod = std::make_shared< SATBlockSbstMod >( this ,
 			      SATBlockMod::eChgWeight , std::move( nms ) );
   mod->set_changes( c );
   add_Modification( mod , Observer::par2chnl( issueMod ) );
+  }
+ }
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::chg_active( MF_int_sp NActive , Range rng ,
+			   ModParam issueMod , ModParam issueAMod )
+{
+ rng.second = std::min( rng.second , Index( v_clauses.size() ) );
+ if( rng.second <= rng.first )  // nothing to change
+  return;
+
+ if( NActive.size() < rng.second - rng.first )
+  throw( std::invalid_argument( "SATBlock::chg_active: the span is shorter "
+				"than the Range" ) );
+
+ Subset nms( rng.second - rng.first );
+ std::iota( nms.begin() , nms.end() , rng.first );
+ chg_active( NActive , std::move( nms ) , true , issueMod , issueAMod );
+ }
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::chg_active( MF_int_sp NActive , Subset && nms , bool ordered ,
+			   ModParam issueMod , ModParam issueAMod )
+{
+ static const std::string _prfx = "SATBlock::chg_active: ";
+
+ if( nms.empty() )  // nothing to change
+  return;
+
+ if( NActive.size() < nms.size() )
+  throw( std::invalid_argument( _prfx + "the span is shorter than the "
+				"Subset" ) );
+
+ // the Subset ordered, with its indicators, all checked first
+ std::vector< std::pair< Index , bool > > na( nms.size() );
+ for( Index k = 0 ; k < nms.size() ; ++k ) {
+  if( nms[ k ] >= v_clauses.size() )
+   throw( std::invalid_argument( _prfx + "clause " +
+				 std::to_string( nms[ k ] ) +
+				 " does not exist" ) );
+  if( ( NActive[ k ] != 0 ) && ( NActive[ k ] != 1 ) )
+   throw( std::invalid_argument( _prfx + "the indicator of clause " +
+				 std::to_string( nms[ k ] ) +
+				 " is neither 0 nor 1" ) );
+  na[ k ] = { nms[ k ] , NActive[ k ] == 1 };
+  }
+ if( ! ordered )
+  std::sort( na.begin() , na.end() , []( const auto & a , const auto & b ) {
+   return( a.first < b.first ); } );
+
+ // the clauses that are switched, with their new effective weights: the
+ // kept weight for one switched on, 0 for one switched off
+ std::vector< std::pair< Index , double > > nw;
+ for( const auto & [ i , on ] : na )
+  if( on != is_active( i ) )
+   nw.emplace_back( i , on ? v_off_weight[ i ] : 0.0 );
+ if( nw.empty() )  // nothing changes
+  return;
+
+ // the weights of the clauses switched off, before they become 0
+ v_Weight kept( nw.size() );
+ for( Index k = 0 ; k < nw.size() ; ++k )
+  kept[ k ] = v_weights[ nw[ k ].first ];
+
+ guts_of_chg_weights( nw , std::move( nms ) , issueMod , issueAMod ,
+		      "SATBlock::chg_active" );
+
+ if( ! not_dry_run( issueMod ) )
+  return;
+
+ // the indicators, set after the effective weights, which may throw
+ if( v_active.empty() ) {
+  v_active.assign( v_clauses.size() , true );
+  v_off_weight.assign( v_clauses.size() , 0 );
+  }
+ for( Index k = 0 ; k < nw.size() ; ++k ) {
+  const auto i = nw[ k ].first;
+  v_active[ i ] = ! v_active[ i ];
+  v_off_weight[ i ] = v_active[ i ] ? 0 : kept[ k ];
+  }
+ if( std::find( v_active.begin() , v_active.end() , false ) ==
+     v_active.end() ) {  // all on again
+  std::vector< bool >().swap( v_active );
+  v_Weight().swap( v_off_weight );
   }
  }
 
@@ -1379,6 +1536,10 @@ void SATBlock::add_clauses( v_Clause && clauses , v_Weight && weights ,
   v_weights.resize( first );
   throw;
   }
+ if( ! v_active.empty() ) {  // the new clauses are on
+  v_active.resize( v_clauses.size() , true );
+  v_off_weight.resize( v_clauses.size() , 0 );
+  }
 
  if( f_structure != kNoStructure ) {
   // each new clause goes to the sub-Block of its group, a linking one
@@ -1392,6 +1553,10 @@ void SATBlock::add_clauses( v_Clause && clauses , v_Weight && weights ,
 	return( v_group[ std::abs( lit ) - 1 ] != g ); } ) ) {
     v_clauses.truncate( first );
     v_weights.resize( first );
+    if( ! v_active.empty() ) {
+     v_active.resize( first );
+     v_off_weight.resize( first );
+     }
     throw( std::logic_error( "SATBlock::add_clauses: the clause " +
 			     std::to_string( i - first ) + " links groups, "
 			     "which a SATBlock with a structure cannot add" ) );
@@ -1552,8 +1717,151 @@ void SATBlock::guts_of_destructor( void )
 
  v_clauses.clear();
  v_weights.clear();
+ v_active.clear();
+ v_off_weight.clear();
  f_n_var = 0;
  AR = 0;
+ }
+
+/*--------------------------------------------------------------------------*/
+/*------------------- METHODS FOR READING THE DATA BACK --------------------*/
+/*--------------------------------------------------------------------------*/
+
+namespace {
+
+/// writes f( i ) into out[ h ] for the h-th index i of the Range, checking
+/// both the Range against n and the span against the Range
+
+template< class T , class F >
+void read_back( std::span< T > out , Block::Range rng , Block::Index n ,
+		F f , const char * who )
+{
+ if( rng.second > n )
+  throw( std::invalid_argument( std::string( who ) + ": index out of "
+				"range" ) );
+ if( rng.second <= rng.first )
+  return;
+ if( out.size() < rng.second - rng.first )
+  throw( std::invalid_argument( std::string( who ) + ": the span is "
+				"shorter than the Range" ) );
+ for( auto i = rng.first ; i < rng.second ; ++i )
+  out[ i - rng.first ] = f( i );
+ }
+
+/// the same for the h-th index of the Subset
+
+template< class T , class F >
+void read_back( std::span< T > out , Block::c_Subset & nms , Block::Index n ,
+		F f , const char * who )
+{
+ if( out.size() < nms.size() )
+  throw( std::invalid_argument( std::string( who ) + ": the span is "
+				"shorter than the Subset" ) );
+ for( Block::Index h = 0 ; h < nms.size() ; ++h ) {
+  if( nms[ h ] >= n )
+   throw( std::invalid_argument( std::string( who ) + ": index out of "
+				 "range" ) );
+  out[ h ] = f( nms[ h ] );
+  }
+ }
+
+}  // end( namespace )
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::get_weights( MF_dbl_msp Weight , Range rng ) const
+{
+ read_back( Weight , rng , Index( v_clauses.size() ) ,
+	    [ this ]( Index i ) { return( base_weight( i ) ); } ,
+	    "SATBlock::get_weights" );
+ }
+
+void SATBlock::get_weights( MF_dbl_msp Weight , c_Subset & nms , bool ) const
+{
+ read_back( Weight , nms , Index( v_clauses.size() ) ,
+	    [ this ]( Index i ) { return( base_weight( i ) ); } ,
+	    "SATBlock::get_weights" );
+ }
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::get_costs( MF_dbl_msp Cost , Range rng ) const
+{
+ read_back( Cost , rng , Index( f_n_var ) ,
+	    [ this ]( Index i ) { return( v_costs[ i ] ); } ,
+	    "SATBlock::get_costs" );
+ }
+
+void SATBlock::get_costs( MF_dbl_msp Cost , c_Subset & nms , bool ) const
+{
+ read_back( Cost , nms , Index( f_n_var ) ,
+	    [ this ]( Index i ) { return( v_costs[ i ] ); } ,
+	    "SATBlock::get_costs" );
+ }
+
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::get_active( MF_int_msp Active , Range rng ) const
+{
+ read_back( Active , rng , Index( v_clauses.size() ) ,
+	    [ this ]( Index i ) { return( is_active( i ) ? 1 : 0 ); } ,
+	    "SATBlock::get_active" );
+ }
+
+void SATBlock::get_active( MF_int_msp Active , c_Subset & nms , bool ) const
+{
+ read_back( Active , nms , Index( v_clauses.size() ) ,
+	    [ this ]( Index i ) { return( is_active( i ) ? 1 : 0 ); } ,
+	    "SATBlock::get_active" );
+ }
+
+/*--------------------------------------------------------------------------*/
+/*---------------------------- METHODS FACTORY -----------------------------*/
+/*--------------------------------------------------------------------------*/
+
+void SATBlock::static_initialization( void )
+{
+ // the methods are registered only at the first call, the method being
+ // called again for each derived class that does not redefine it [see
+ // Block::static_initialization()]
+ static bool registered = false;
+ if( registered )
+  return;
+ registered = true;
+
+ using SB = SATBlock;
+
+ register_method< SB , MF_dbl_sp , Range >( "SATBlock::chg_weights" ,
+					    & SB::chg_weights );
+ register_method< SB , MF_dbl_sp , Subset && , bool >(
+					   "SATBlock::chg_weights" ,
+					   & SB::chg_weights );
+ register_method< SB , MF_dbl_sp , Range >( "SATBlock::chg_costs" ,
+					    & SB::chg_costs );
+ register_method< SB , MF_dbl_sp , Subset && , bool >(
+					   "SATBlock::chg_costs" ,
+					   & SB::chg_costs );
+ register_method< SB , MF_int_sp , Range >( "SATBlock::chg_active" ,
+					    & SB::chg_active );
+ register_method< SB , MF_int_sp , Subset && , bool >(
+					   "SATBlock::chg_active" ,
+					   & SB::chg_active );
+
+ register_method< SB , MF_dbl_msp , Range >( "SATBlock::get_weights" ,
+					     & SB::get_weights );
+ register_method< SB , MF_dbl_msp , c_Subset & , bool >(
+					   "SATBlock::get_weights" ,
+					   & SB::get_weights );
+ register_method< SB , MF_dbl_msp , Range >( "SATBlock::get_costs" ,
+					     & SB::get_costs );
+ register_method< SB , MF_dbl_msp , c_Subset & , bool >(
+					   "SATBlock::get_costs" ,
+					   & SB::get_costs );
+ register_method< SB , MF_int_msp , Range >( "SATBlock::get_active" ,
+					     & SB::get_active );
+ register_method< SB , MF_int_msp , c_Subset & , bool >(
+					   "SATBlock::get_active" ,
+					   & SB::get_active );
  }
 
 /*--------------------------------------------------------------------------*/

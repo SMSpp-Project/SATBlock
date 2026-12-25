@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SATBlock::chg_active()`, with a `Range` or a `Subset`, switches clauses
+  off (0) and on (1): a clause that is off behaves as a soft clause of
+  weight 0, its weight being kept for when it is switched on, and the
+  change is the `SATBlockMod` of type `eChgWeight` of the effective weights;
+  `is_active()` tells whether a clause is on, and the optional byte variable
+  `"Active"` of the netCDF format says which clauses are off (absent if all
+  are on, `"Weights"` keeping the weights of those that are off)
+
+- `SATBlock` registers `chg_weights`, `chg_costs` and `chg_active` in the
+  methods factory of `Block`, each with a `Range` and with a `Subset`, as
+  `"SATBlock::<name>"`, and the getters that mirror them, `get_weights`,
+  `get_costs` and `get_active`, with a `std::span` to write into, so that a
+  `SATBlock` can be the inner Block of a `StochasticBlock` or of a
+  `TwoStageStochasticBlock`, whose scenarios change its weights, its costs
+  and its clauses that are on through `SimpleDataMapping`
+
 - `tools/makefile`, which builds `satgen` and `satpart` with `makefile-c`
   and installs them as `smspp_satgen` and `smspp_satpart`
 - `tools/install_sat_solvers.sh`, which installs CaDiCaL or MiniSat, one
