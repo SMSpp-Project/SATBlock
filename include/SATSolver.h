@@ -27,7 +27,6 @@
 /*--------------------------------------------------------------------------*/
 
 #include <chrono>
-#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -243,8 +242,7 @@ namespace SMSpp_di_unipi_it
 /** A SATBranchRule chooses, among the unfixed ColVariable x of a SATBlock,
  * the one that SATSolver::branch() fixes, and the value of the first child.
  * The rules are made by name out of a factory of their own [see add() and
- * make()], so that a library can add one without SATSolver knowing it, such
- * as the learned rule of SATBlockML, which needs Torch. */
+ * make()], so that a library can add one without SATSolver knowing it. */
 
 class SATSolver;  // the Solver whose branch() the rule serves
 
@@ -952,87 +950,6 @@ class SATSolver : public Solver , public RelaxationSolver
 /*--------------------------------------------------------------------------*/
 
  };  // end( class( SATSolver ) )
-
-/*--------------------------------------------------------------------------*/
-/*------------------------- CLASS SATResidualGraph -------------------------*/
-/*--------------------------------------------------------------------------*/
-/// the graph of the residual formula of a node of the enumeration
-/** The graph that Graph-Q-SAT (Kurin, Godil, Whiteson, Catanzaro, NeurIPS
- * 2020) makes of a formula, here the residual one of the fixings of the
- * SATBlock of a SATSolver, which is what a learned SATBranchRule reads and
- * what an environment for learning it gives:
- *
- * - the vertices are the unfixed ColVariable x, then the clauses that no
- *   fixed x satisfies, in their order;
- *
- * - each literal of such a clause on an unfixed x gives two edges, from
- *   the variable to the clause and back, with the row [ 0 , 1 ] if the
- *   literal is positive and [ 1 , 0 ] if it is negated.
- *
- * With eGQSAT the rows of the vertices are those of Graph-Q-SAT, [ 1 , 0 ]
- * for a variable and [ 0 , 1 ] for a clause. With eMaxSAT they have seven
- * columns: the same two; for a variable (columns 2 to 4, 0 for a clause),
- * its value in the best solution found (1/2 if none), its score in the
- * cores [see SATSolver::core_scores()] divided by the largest one, and its
- * cost divided by the largest weight; for a clause (columns 5 and 6, 0 for
- * a variable), its weight divided by the largest one (1 if hard), and 1 if
- * it is hard. With eMaxSATIndex they have an eighth one, for a variable the
- * index of its x divided by the number of the x (0 for a clause), which is
- * what tells apart the variables the cores score the same, since the rule
- * of the cores of SATSolver::branch() takes the one of smallest index. */
-
-class SATResidualGraph
-{
-/*----------------------- PUBLIC PART OF THE CLASS -------------------------*/
-
- public:
-
-/*------------------------------ PUBLIC TYPES ------------------------------*/
- /// the columns of the rows of the vertices
-
- enum features_type {
-  eGQSAT = 0 ,  ///< those of Graph-Q-SAT: variable or clause
-  eMaxSAT ,     ///< those, plus what a weighted MaxSAT node has
-  eMaxSATIndex  ///< those, plus the index of the variable
-  };
-
-/*----------------------- PUBLIC METHODS OF THE CLASS ----------------------*/
- /// the number of columns of the rows of the vertices
-
- [[nodiscard]] static unsigned int n_features( int features ) {
-  return( features == eMaxSATIndex ? 8 : ( features == eMaxSAT ? 7 : 2 ) );
-  }
-
-/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
- /// builds the graph of the node of \p solver, with the given columns
- /** Builds the graph of the residual formula of the current fixings of the
-  * SATBlock of \p solver, whose rows have the columns of \p features;
-  * returns false, with an empty graph, if the residual formula has no
-  * unfixed variable or no clause. */
-
- bool build( const SATSolver & solver , int features = eGQSAT );
-
-/*---------------------------- PUBLIC FIELDS -------------------------------*/
-
- unsigned int n_col = 0;           ///< the columns of the rows of vertices
-
- long n_var = 0;                   ///< the variable vertices, the first ones
-
- long n_clause = 0;                ///< the clause vertices, after them
-
- std::vector< float > vertex;      ///< the rows of the vertices, one by one
-
- std::vector< int64_t > source;    ///< the source of each edge
-
- std::vector< int64_t > target;    ///< the target of each edge
-
- std::vector< float > edge;        ///< the rows of the edges, one by one
-
- std::vector< unsigned int > var;  ///< the x of each variable vertex
-
-/*--------------------------------------------------------------------------*/
-
- };  // end( class( SATResidualGraph ) )
 
 /** @} end( group( SATSolver_CLASSES ) ) */
 

@@ -15,9 +15,6 @@
  * This file is written by SMS++/cmake/smspp_module_exports.py, which reads
  * the names from the AST of the headers: it is not to be edited by hand.
  *
- * The headers GQSATBranchRule.h are not in this module: they need a library
- * of their own, or only a source includes them.
- *
  * \author Donato Meoli \n
  *         Dipartimento di Informatica \n
  *         Universita' di Pisa \n
@@ -58,7 +55,6 @@ export namespace SMSpp_di_unipi_it {
 
  // SATSolver.h
  using SMSpp_di_unipi_it::SATBranchRule;
- using SMSpp_di_unipi_it::SATResidualGraph;
  using SMSpp_di_unipi_it::SATSolver;
 }
 

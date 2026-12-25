@@ -266,43 +266,6 @@ if (SMSpp_BUILD_MODULE)
     add_library(${modNamespace}::${modName}_module ALIAS ${modName}_module)
 endif ()
 
-# ----- SATBlockML ---------------------------------------------------------- #
-# The learned SATBranchRule (GQSATBranchRule) is a library of its own, built
-# only if Torch is found: Torch is some hundreds of megabytes of shared
-# objects, which a program that does not use that rule should not load.
-# Whoever wants it links SMS++::SATBlockML, which brings this one along.
-find_package(Torch QUIET HINTS ${Torch_ROOT})
-if (Torch_FOUND)
-    message(STATUS "${modName}: Torch found, configuring ${modName}ML")
-
-    add_library(${modName}ML)
-    target_compile_features(${modName}ML PUBLIC cxx_std_20)
-    set_target_properties(${modName}ML PROPERTIES
-            VERSION ${PROJECT_VERSION}
-            SOVERSION ${soVersion})
-
-    # the rule registers itself from a static initialiser, as the classes
-    # of the module do, and whoever links it calls the function that forces
-    # it in [see above]
-    smspp_keep_module(${modName}ML)
-
-    target_sources(${modName}ML PRIVATE src/GQSATBranchRule.cpp)
-
-    target_include_directories(
-            ${modName}ML PUBLIC
-            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
-            $<INSTALL_INTERFACE:include/${modNamespace}>)
-
-    separate_arguments(TORCH_CXX_FLAGS_LIST UNIX_COMMAND "${TORCH_CXX_FLAGS}")
-    target_compile_options(${modName}ML PRIVATE ${TORCH_CXX_FLAGS_LIST})
-    target_link_libraries(${modName}ML PUBLIC ${modName} ${TORCH_LIBRARIES})
-
-    add_library(${modNamespace}::${modName}ML ALIAS ${modName}ML)
-else ()
-    message(STATUS "${modName}ML: Torch not found, not built")
-endif ()
-
 # ----- Data ---------------------------------------------------------------- #
 # The instances are a selection of the SATLIB collection (cnf) and the
 # smallest instance of each family of the exact weighted track of the MaxSAT
@@ -401,16 +364,7 @@ add_subdirectory(tools)
 
 include(GNUInstallDirs)
 
-# Install the library; SATBlockML goes in the same export set, so that a
-# consumer finding this module gets SMS++::SATBlockML too when it was built
-if (Torch_FOUND)
-    install(TARGETS ${modName}ML
-            EXPORT ${modName}Targets
-            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # .dll
-            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} # .so .dylib
-            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}) # .lib
-endif ()
-
+# Install the library
 install(TARGETS ${modName}
         EXPORT ${modName}Targets
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # .dll
@@ -428,15 +382,9 @@ if (SMSpp_BUILD_MODULE)
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${modNamespace}/modules)
 endif ()
 
-# Install the headers, that of SATBlockML only if it is built
-if (Torch_FOUND)
-    install(DIRECTORY include/
-            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${modNamespace})
-else ()
-    install(DIRECTORY include/
-            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${modNamespace}
-            PATTERN "GQSATBranchRule.h" EXCLUDE)
-endif ()
+# Install the headers
+install(DIRECTORY include/
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${modNamespace})
 
 # Install the auto-generated configuration header (see above).
 install(FILES ${PROJECT_BINARY_DIR}/${modName}Config.h

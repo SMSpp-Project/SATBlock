@@ -62,11 +62,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that derives from one of them links its target,
   `SMS++::CaDiCaLSATSolver` or `SMS++::MiniSATSolver`
 
-- `SATBlockML_unit_test` runs the branch and bound with the learned policy
-  whose file is its argument, given to ctest by the cache variable
-  `SATBlock_GQSAT_MODEL`, instead of the environment variable
-  `SATBLOCK_GQSAT_MODEL`
-
 - the makefiles give the shared library of the module by default, a DLL on
   Windows, as CMake does, and its objects with `SMSppSTATIC` [see
   `lib/makefile-shared` of SMS++]
@@ -85,6 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   weight-aware core extraction and of RC2 (whose trimming, minimization and
   hardening are those of OLL here), and says that the restart and the cores
   kept across it are our construction
+
+### Removed
+
+- `SATBlockML`, with `GQSATBranchRule`, and `SATResidualGraph`, the graph of
+  Graph-Q-SAT that it read: a policy learned on the graph of the CDCL search
+  of Graph-Q-SAT did not fit the MaxSAT representation of a `SATBlock`; the
+  module no longer looks for Torch
 
 ### Fixed
 
