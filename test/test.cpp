@@ -908,17 +908,18 @@ static void test_changes( void )
  // the call issues exactly one SATBlockMod, of type t, saying it changes c
  const auto one = [ & ]( const std::function< void( void ) > & call , int t ,
 			 M::ModConcern c ) {
-  fs.lock_Modification_list();
-  fs.get_Modification_list().clear();
-  fs.unlock_Modification_list();
+  {
+   auto lck = fs.scoped_lock_Modification_list();
+   fs.get_Modification_list().clear();
+   }
   call();
   std::vector< std::shared_ptr< SATBlockMod > > got;
-  fs.lock_Modification_list();
+  auto lck = fs.scoped_lock_Modification_list();
   for( auto & mod : fs.get_Modification_list() )
    if( auto sm = std::dynamic_pointer_cast< SATBlockMod >( mod ) )
     got.push_back( sm );
   fs.get_Modification_list().clear();
-  fs.unlock_Modification_list();
+  lck.unlock();
   assert( got.size() == 1 );
   assert( got.front()->type() == t );
   assert( got.front()->changes() == c );
