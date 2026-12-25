@@ -72,7 +72,7 @@ These instructions will let you build the `SATBlock` module on
 your system.
 
 The channels that distribute SMS++ are listed in its [installation
-guide](https://gitlab.com/smspp/smspp-project/-/wikis/Installing-SMS++); what
+guide](https://smspp.gitlab.io/smspp-project/latest/manual/chapters/E-installing.html); what
 follows is about building the module yourself.
 
 ### Requirements
@@ -86,7 +86,7 @@ follows is about building the module yourself.
   found, and the options `SATBlock_USE_CADICAL` and `SATBlock_USE_MINISAT`
   leave out one that is. How to install them, from a package or from their
   sources, is in the [installation guide of
-  SMS++](https://gitlab.com/smspp/smspp-project/-/wikis/Installing-SMS++#cadical);
+  SMS++](https://smspp.gitlab.io/smspp-project/latest/manual/chapters/E-installing.html#E-cadical);
   `tools/install_sat_solvers.sh --backend=cadical` (or `minisat`) installs
   one of them, on Linux from its package or from the sources of its release
   (the latest, or the one of `--version`) under
@@ -110,7 +110,7 @@ cmake --build .
 ```
 
 The library has the same configuration options of
-[SMS++](https://gitlab.com/smspp/smspp-project/-/wikis/Customize-the-configuration).
+[SMS++](https://smspp.gitlab.io/smspp-project/latest/manual/guides/Customize-the-Configuration.html).
 
 Optionally, install the library in the system with:
 
@@ -153,7 +153,7 @@ The makefile in `tools/` builds `satgen` and `satpart`, and its
 `make install` installs them as `smspp_satgen` and `smspp_satpart`, the
 names they have in a CMake build.
 
-Check the [SMS++ installation wiki](https://gitlab.com/smspp/smspp-project/-/wikis/Customize-the-configuration#location-of-external-libraries)
+Check the [SMS++ configuration guide](https://smspp.gitlab.io/smspp-project/latest/manual/guides/Customize-the-Configuration.html#location-of-external-libraries)
 for further details.
 
 
