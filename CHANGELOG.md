@@ -90,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SATSolver::compute()` holds the mutex of the `Solver` by a
+  `std::lock_guard`, so that an exception of what it calls no longer
+  leaves the `Solver` locked
+
 - the Doxygen of `SATBlock::print()` says that with `'C'` it writes WCNF
   when some clause is soft or there are costs, and DIMACS CNF only
   otherwise, and what `load()` reads back of it

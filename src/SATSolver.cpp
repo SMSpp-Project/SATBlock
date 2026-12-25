@@ -578,7 +578,8 @@ int SATSolver::compute( bool changedvars )
  if( ! f_sat )
   throw( std::logic_error( "SATSolver::compute: no SATBlock attached" ) );
 
- lock();
+ // the mutex is given back however this ends, the exceptions included
+ std::lock_guard< SATSolver > held( *this );
 
  f_start = std::chrono::steady_clock::now();
 
@@ -669,8 +670,6 @@ int SATSolver::compute( bool changedvars )
  if( f_log )
   *f_log << "SATSolver [" << signature() << "]: " << ( res == 10 ? "SAT" :
 	    ( res == 20 ? "UNSAT" : "unknown" ) ) << std::endl;
-
- unlock();
 
  return( f_status );
  }
