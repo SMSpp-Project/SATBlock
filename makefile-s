@@ -20,8 +20,8 @@
 #                                                                            #
 #   Output: $(SATBkOBJ)  = the final object(s) / library                     #
 #           $(SATBkLIB)  = external libraries + -L< libdirs >                #
-#            $(SATBkH)    = the .h files to include for SATBlock             #
-#                $(SATBkINC)  = the -I$( SATBlock directory )                #
+#           $(SATBkH)    = the .h files to include for SATBlock              #
+#           $(SATBkINC)  = the -I$( SATBlock directory )                     #
 #                                                                            #
 #                             Antonio Frangioni                              #
 #                         Dipartimento di Informatica                        #
