@@ -275,6 +275,10 @@ class SATBranchRule
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  /// adds a rule to the factory, under the given name; returns true
+ /** Meant for the static initialization of a library, as the registrations
+  * of the factories of SMS++: it takes no lock, the one of the factories
+  * being held by whoever loads a plugin [see SMSpp_factory_mutex()], under
+  * which make() reads the factory. */
 
  static bool add( const std::string & name ,
 		  std::function< SATBranchRule * ( void ) > maker );

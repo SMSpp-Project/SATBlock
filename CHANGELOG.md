@@ -90,6 +90,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SATBranchRule::make()` reads the factory of the rules under the shared
+  lock of the factories of SMS++ (`SMSpp_factory_mutex()`), as `new_Block()`
+  and `new_Solver()` do, and makes the rule out of it, while before it read
+  it with no lock, racing with a plugin that registers a class in it, which
+  a thread may be loading meanwhile under the exclusive lock
+
 - `SATSolver::compute()` holds the mutex of the `Solver` by a
   `std::lock_guard`, so that an exception of what it calls no longer
   leaves the `Solver` locked

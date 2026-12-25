@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <limits>
 #include <numeric>
+#include <shared_mutex>
 #include <utility>
 
 #include "SATSolver.h"
@@ -1204,8 +1205,17 @@ bool SATBranchRule::add( const std::string & name ,
 
 SATBranchRule * SATBranchRule::make( const std::string & name )
 {
- const auto it = rules().find( name );
- return( it == rules().end() ? nullptr : it->second() );
+ // read under the lock of the factories, which a plugin being loaded by
+ // another thread may be writing [see SMSpp_factory_mutex()], and the rule
+ // is made out of it
+ std::function< SATBranchRule * ( void ) > maker;
+ {
+  std::shared_lock< std::shared_mutex > lock( SMSpp_factory_mutex() );
+  const auto it = rules().find( name );
+  if( it != rules().end() )
+   maker = it->second;
+  }
+ return( maker ? maker() : nullptr );
  }
 
 /*--------------------------------------------------------------------------*/
