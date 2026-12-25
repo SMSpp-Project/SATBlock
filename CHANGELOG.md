@@ -106,6 +106,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SATSolver::compute()` `read_lock()`s the `SATBlock` for the whole call
+  by a `BlockLock`, unless its identity owns it already (as lent to it), as
+  `Block.h` asks of a `Solver` that reads its `Block`: a write lock of
+  another thread makes it wait, one of another owner in its thread makes it
+  return `kBlockLocked`, and an exception gives the `SATBlock` back
+
 - `SATBranchRule::make()` reads the factory of the rules under the shared
   lock of the factories of SMS++ (`SMSpp_factory_mutex()`), as `new_Block()`
   and `new_Solver()` do, and makes the rule out of it, while before it read

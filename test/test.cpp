@@ -10,7 +10,8 @@
  * and on, the methods registered in the methods factory, what each physical
  * Modification says it changes [see Modification::changes()], the
  * structures out of the groups of the variables, and the SATSolver, OLL
- * included, on random instances and on instances of the MaxSAT Evaluation.
+ * included, on random instances and on instances of the MaxSAT Evaluation,
+ * and the lock it takes of the SATBlock in compute().
  *
  * \author Donato Meoli \n
  *         Dipartimento di Informatica \n
@@ -23,15 +24,19 @@
 /*--------------------------------------------------------------------------*/
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <latch>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1130,6 +1135,64 @@ static int solve( SATBlock & b , SATSolver * & s )
  }
 
 /*--------------------------------------------------------------------------*/
+/// the lock of the SATBlock in compute(): a write lock of another thread
+/// makes it wait, one of another owner in this thread makes it return
+/// kBlockLocked, one of its own identity (as lent) lets it go, and the
+/// SATBlock is given back at the end
+
+static void test_lock( void )
+{
+ SATBlock b;
+ load_string( b , "p cnf 2 2\n1 2 0\n-1 0\n" );
+ SATSolver * s = nullptr;
+ assert( solve( b , s ) == Solver::kOK );
+
+ int other = 0;  // the identity of another owner
+
+ // a write lock of another thread: compute() waits until it is given back
+ {
+  std::latch held( 1 );
+  std::latch release( 1 );
+  std::atomic< bool > done = false;
+  int status = Solver::kUnEval;
+  std::thread holder( [ & ]() {
+   assert( b.lock( & other ) );
+   held.count_down();
+   release.wait();
+   b.unlock( & other );
+   } );
+  held.wait();
+  std::thread solver( [ & ]() {
+   status = s->compute();
+   done = true;
+   } );
+  std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+  assert( ! done );
+  release.count_down();
+  holder.join();
+  solver.join();
+  assert( done && ( status == Solver::kOK ) );
+  }
+
+ // a write lock of another owner in this thread
+ assert( b.lock( & other ) );
+ assert( s->compute() == Solver::kBlockLocked );
+ b.unlock( & other );
+
+ // a write lock of the identity of the Solver, as lent to it
+ assert( b.lock( s->id() ) );
+ assert( s->compute() == Solver::kOK );
+ assert( b.is_owned_by( s->id() ) );
+ b.unlock( s->id() );
+
+ // the SATBlock is free after compute()
+ assert( b.lock( & other ) );
+ b.unlock( & other );
+
+ b.unregister_Solvers( true );
+ }
+
+/*--------------------------------------------------------------------------*/
 
 static void test_solver( void )
 {
@@ -1956,6 +2019,7 @@ int main( int argc , char ** argv )
  solver_name = "CaDiCaLSATSolver";
  test_cadical_options();
  test_solver();
+ test_lock();
  test_oll();
  test_oll_structure();
  test_oll_incremental();
@@ -1967,6 +2031,7 @@ int main( int argc , char ** argv )
 #ifdef SATBLOCK_HAS_MINISAT
  solver_name = "MiniSATSolver";
  test_solver();
+ test_lock();
  test_oll();
  test_oll_structure();
  test_oll_incremental();

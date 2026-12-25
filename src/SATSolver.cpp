@@ -582,6 +582,13 @@ int SATSolver::compute( bool changedvars )
  // the mutex is given back however this ends, the exceptions included
  std::lock_guard< SATSolver > held( *this );
 
+ // the SATBlock is only read here, hence it is read_lock()-ed for the
+ // whole call: one that cannot be locked is reported by the return value,
+ // and one that is locked is given back however this method is left
+ BlockLock lck( f_Block , f_id , true );
+ if( ! lck )
+  return( f_status = kBlockLocked );
+
  f_start = std::chrono::steady_clock::now();
 
  process_outstanding_Modification();

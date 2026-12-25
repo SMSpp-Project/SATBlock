@@ -490,7 +490,10 @@ class SATSolver : public Solver , public RelaxationSolver
  /// solves the SATBlock
  /** Solves the SATBlock, giving the SAT solver the clauses again if a
   * Modification requires it and the fixed ColVariable x as assumptions;
-  * the returned status is described in the comments to the class. */
+  * the returned status is described in the comments to the class. The
+  * SATBlock is read_lock()-ed for the whole call, unless the identity of
+  * the Solver owns it already [see Block::is_owned_by()]: kBlockLocked is
+  * returned if it cannot be. */
 
  int compute( bool changedvars = true ) override;
 
