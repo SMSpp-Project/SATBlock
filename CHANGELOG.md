@@ -106,6 +106,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `tools/install_sat_solvers.ps1` stops when `choco install` fails,
+  in place of going on without the package
+
 - `SATSolver::compute()` `read_lock()`s the `SATBlock` for the whole call
   by a `BlockLock`, unless its identity owns it already (as lent to it), as
   `Block.h` asks of a `Solver` that reads its `Block`: a write lock of
