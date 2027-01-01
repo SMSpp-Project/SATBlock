@@ -29,6 +29,9 @@ build:
     - eval $(ssh-agent -s)
     - ssh-add <(echo "$SMSPP_DEPLOY_KEY")
     - mkdir -p ~/.ssh && ssh-keyscan -H gitlab.com >> ~/.ssh/known_hosts
+    # the cache may come from a job run with umask 0000 [see ci/runner.yml
+    # of the umbrella]
+    - if [ -d smspp-project ]; then chmod -R go-w smspp-project; fi
     - if [ -d smspp-project ]; then (cd smspp-project && git pull && git submodule update --recursive); else git clone --branch develop git@gitlab.com:smspp/smspp-project.git; fi
     - cmake -S smspp-project -B smspp-project/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBUILD_SATBlock=ON
     - cmake --build smspp-project/build --target install
