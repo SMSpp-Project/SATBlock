@@ -70,6 +70,11 @@ if (CaDiCaL_FOUND)
         set_target_properties(CaDiCaL::CaDiCaL PROPERTIES
                 IMPORTED_LOCATION "${CADICAL_LIBRARY}"
                 INTERFACE_INCLUDE_DIRECTORIES "${CADICAL_INCLUDE_DIR}")
+        # on Windows (MinGW) CaDiCaL reads its memory by the PSAPI
+        if (WIN32)
+            set_target_properties(CaDiCaL::CaDiCaL PROPERTIES
+                    INTERFACE_LINK_LIBRARIES psapi)
+        endif ()
     endif ()
 endif ()
 

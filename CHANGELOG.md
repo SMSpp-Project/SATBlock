@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tools/install_sat_solvers.sh` builds CaDiCaL and MiniSat in MSYS2 too,
+  from their sources, and the imported target of CaDiCaL links the PSAPI
+  of Windows, which CaDiCaL needs there (since SMS++ 0.9.0)
+
 - `SATBlock::chg_active()`, with a `Range` or a `Subset`, switches clauses
   off (0) and on (1): a clause that is off behaves as a soft clause of
   weight 0, its weight being kept for when it is switched on, and the

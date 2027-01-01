@@ -22,16 +22,16 @@
 #    packages.tsv of the umbrella says), installed with --system (when run as #
 #    root), or the one already in /usr/include without it, and is built from  #
 #    its source, with the compiler of the toolchain, only where there is no   #
-#    package; MiniSat is built from its source, kept in src/ of the prefix,   #
-#    and with --system its library is registered with ldconfig. On macOS both #
-#    come from Homebrew, and --prefix and --version are not used. A solver is #
-#    built again only when the clone has moved, e.g., to the release that     #
-#    --version asks for. It accepts the arguments common to the installers of #
-#    the modules of SMS++, and exits with 0 when the solver is there, 1 on    #
-#    failure, 2 on a wrong argument, and 3 out of Linux and macOS. It writes  #
-#    into the --env-file the variable of the prefix of a solver that it has   #
-#    built (CADICAL_ROOT, MINISAT_ROOT), and the directory of the library of  #
-#    MiniSat (LIBDIR).                                                        #
+#    package, as always in MSYS2; MiniSat is built from its source, kept in   #
+#    src/ of the prefix, and with --system its library is registered with     #
+#    ldconfig. On macOS both come from Homebrew, and --prefix and --version   #
+#    are not used. A solver is built again only when the clone has moved,     #
+#    e.g., to the release that --version asks for. It accepts the arguments   #
+#    common to the installers of the modules of SMS++, and exits with 0 when  #
+#    the solver is there, 1 on failure, 2 on a wrong argument, and 3 out of   #
+#    Linux, macOS and MSYS2. It writes into the --env-file the variable of    #
+#    the prefix of a solver that it has built (CADICAL_ROOT, MINISAT_ROOT),   #
+#    and the directory of the library of MiniSat (LIBDIR).                    #
 #                                                                             #
 #                                Donato Meoli                                 #
 #                         Dipartimento di Informatica                         #
@@ -633,6 +633,9 @@ if [ "${#rest[@]}" -gt 0 ]; then
   exit 2
 fi
 os=$(uname)
+case "$os" in
+  MINGW* | MSYS*) os=MSYS2 ;;
+esac
 
 # The directory of each solver, under $HOME unless --prefix
 case "$backend" in
@@ -641,12 +644,13 @@ case "$backend" in
   "") echo "no --backend given" >&2; exit 2 ;;
   *) echo "unknown backend: $backend" >&2; exit 2 ;;
 esac
-if [ "$os" != "Linux" ] && [ "$os" != "Darwin" ]; then
+if [ "$os" != "Linux" ] && [ "$os" != "Darwin" ] &&
+   [ "$os" != "MSYS2" ]; then
   echo "No SAT solver of SATBlock is installed on ${os}." >&2
   exit 3
 fi
 prefix=${prefix:-$HOME/$dir}
-prefix=${prefix%/}
+prefix=$(tc_path "${prefix%/}")
 mkdir -p "$(dirname "$prefix")"
 
 # Register the libraries in the directory $1 with the dynamic linker under
@@ -676,16 +680,20 @@ follow() {
 # where there is none its latest release [see deps.tsv of the umbrella] is
 # built in place by its own configure script (src/cadical.hpp and
 # build/libcadical.a), which is what SATBlock looks for in CADICAL_ROOT;
-# -fPIC lets the library be linked into a shared SATBlock
+# -fPIC lets the library be linked into a shared SATBlock; in MSYS2, which
+# has no package of it, it is always built, without -fPIC, which the code of
+# Windows does not need
 install_cadical() {
   local ver=${version:-$(dep_version cadical)}
-  local cxx
+  local cxx pic=-fPIC
   if [ "$os" = "Darwin" ]; then
     echo "Installing CaDiCaL..."
     sys_install libcadical
     return 0
   fi
-  if [ "$system" -eq 1 ]; then
+  if [ "$os" = "MSYS2" ]; then
+    pic=""
+  elif [ "$system" -eq 1 ]; then
     echo "Installing CaDiCaL..."
     if sys_install libcadical; then
       return 0
@@ -700,7 +708,7 @@ install_cadical() {
     cd "$prefix"
     # the compiler of the toolchain, if it names one
     cxx=$(tc_field "$toolchain" cxx)
-    CXX=${cxx:-${CXX:-g++}} ./configure -fPIC
+    CXX=${cxx:-${CXX:-g++}} ./configure ${pic}
     make -j "$jobs"
   else
     echo "CaDiCaL already at ${ver}."
@@ -708,13 +716,13 @@ install_cadical() {
   env_out CADICAL_ROOT "$prefix"
 }
 
-# MiniSat from its source on Linux: the minisat package of Debian and Ubuntu
-# carries the 2010 code of minisat.se, older than the stp/minisat fork, the
-# one Homebrew packages, which compiles with the recent compilers as it is;
-# its CMakeLists.txt asks for CMake 2.6, which CMake 4 refuses unless told
-# the policies it may assume. Its sources, at its latest release [see
-# deps.tsv of the umbrella], are kept
-# in src/ of the prefix, so that a run moves them to another release
+# MiniSat from its source on Linux and in MSYS2: the minisat package of
+# Debian and Ubuntu carries the 2010 code of minisat.se, older than the
+# stp/minisat fork, the one Homebrew packages, which compiles with the recent
+# compilers as it is; its CMakeLists.txt asks for CMake 2.6, which CMake 4
+# refuses unless told the policies it may assume. Its sources, at its latest
+# release [see deps.tsv of the umbrella], are kept in src/ of the prefix, so
+# that a run moves them to another release
 install_minisat() {
   local ver=${version:-$(dep_version minisat)}
   if [ "$os" = "Darwin" ]; then
@@ -723,6 +731,7 @@ install_minisat() {
     return 0
   fi
   echo "Installing or updating MiniSat ${ver}..."
+  sys_install zlib
   if follow https://github.com/stp/minisat.git "${prefix}/src" \
             "releases/${ver}"; then
     cd "${prefix}/src"
