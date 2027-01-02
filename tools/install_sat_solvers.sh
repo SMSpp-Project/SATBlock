@@ -713,7 +713,8 @@ install_cadical() {
     # the compiler of the toolchain, if it names one
     cxx=$(tc_field "$toolchain" cxx)
     CXX=${cxx:-${CXX:-g++}} ./configure ${pic}
-    make -j "$jobs"
+    # the library alone, as its testers need what Windows has not
+    make -C build -j "$jobs" libcadical.a
   else
     echo "CaDiCaL already at ${ver}."
   fi
