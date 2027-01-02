@@ -9,9 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `tools/install_sat_solvers.sh` builds CaDiCaL and MiniSat in MSYS2 too,
-  from their sources, and the imported target of CaDiCaL links the PSAPI
-  of Windows, which CaDiCaL needs there (since SMS++ 0.9.0)
+- `tools/install_sat_solvers.sh` builds CaDiCaL (its 3.0 series, as the
+  release build of 3.1 asserts that its clauses fit in 8 bytes, which they
+  do not where a long has 32 bits) and MiniSat in MSYS2 too, from their
+  sources, and the imported target of CaDiCaL links the PSAPI of Windows,
+  which CaDiCaL needs there (since SMS++ 0.9.0); it builds the library of
+  CaDiCaL alone, without its testers
 
 - `SATBlock::chg_active()`, with a `Range` or a `Subset`, switches clauses
   off (0) and on (1): a clause that is off behaves as a soft clause of
