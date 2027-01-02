@@ -682,19 +682,21 @@ follow() {
 # build/libcadical.a), which is what SATBlock looks for in CADICAL_ROOT;
 # -fPIC lets the library be linked into a shared SATBlock; in MSYS2, which
 # has no package of it, it is always built, without -fPIC, which the code of
-# Windows does not need, and with the bit-fields laid out as by GCC on
-# Linux, which its clauses assume (with those of Microsoft, the default of
-# the compilers of MSYS2, they do not fit in 8 bytes)
+# Windows does not need, at its 3.0 series
 install_cadical() {
   local ver=${version:-$(dep_version cadical)}
-  local cxx pic=-fPIC bf=""
+  local cxx pic=-fPIC
   if [ "$os" = "Darwin" ]; then
     echo "Installing CaDiCaL..."
     sys_install libcadical
     return 0
   fi
   if [ "$os" = "MSYS2" ]; then
-    pic="" bf=" -mno-ms-bitfields"
+    pic=""
+    # the 3.0 series, as from 3.1 on the clauses of the local search no
+    # longer fit in 8 bytes where a long has 32 bits, which its release
+    # build asserts
+    [ -n "$version" ] || ver=$(DEP_CAP=3.0 dep_version cadical)
   elif [ "$system" -eq 1 ]; then
     echo "Installing CaDiCaL..."
     if sys_install libcadical; then
@@ -710,7 +712,7 @@ install_cadical() {
     cd "$prefix"
     # the compiler of the toolchain, if it names one
     cxx=$(tc_field "$toolchain" cxx)
-    CXX="${cxx:-${CXX:-g++}}${bf}" ./configure ${pic}
+    CXX=${cxx:-${CXX:-g++}} ./configure ${pic}
     make -j "$jobs"
   else
     echo "CaDiCaL already at ${ver}."
